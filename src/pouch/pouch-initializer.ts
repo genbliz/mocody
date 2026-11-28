@@ -74,6 +74,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
   private _pouchInstance: PouchDB.Database<T> | undefined;
   private readonly _docMetaFieldsObJ = this.docMetaFieldsObject();
   private readonly baseConfig: IOptions;
+  private pouchWithPlugins: typeof PouchDB00 | null = null;
 
   constructor(baseConfig: IOptions) {
     this.baseConfig = baseConfig;
@@ -228,14 +229,24 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
     return await concurrency(() => this.pouch_getDbInstanceBase());
   }
 
+  // private getPouchWithPlugins() {
+  //   return (
+  //     PouchDB00.plugin(pouchdbhttp)
+  //       //
+  //       .plugin(pouchdbmapreduce)
+  //       .plugin(pouchdbreplication)
+  //       .plugin(pouchdbFind)
+  //   );
+  // }
+
   private getPouchWithPlugins() {
-    return (
-      PouchDB00.plugin(pouchdbhttp)
-        //
+    if (!this.pouchWithPlugins) {
+      this.pouchWithPlugins = PouchDB00.plugin(pouchdbhttp)
         .plugin(pouchdbmapreduce)
         .plugin(pouchdbreplication)
-        .plugin(pouchdbFind)
-    );
+        .plugin(pouchdbFind);
+    }
+    return this.pouchWithPlugins;
   }
 
   private createRemoteDB({
