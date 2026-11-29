@@ -289,8 +289,6 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
     const remoteConnectionUrl = (() => {
       const connUrl01 = remoteConnectionConfig?.connectionUrl;
       if (connUrl01) return connUrl01;
-      const connUrl02 = remoteProxyConnectionConfig?.connectionUrl;
-      if (connUrl02) return connUrl02;
 
       const db = remoteConnectionConfig?.databaseName;
       const host = remoteConnectionConfig?.host;
@@ -298,10 +296,18 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
       const password = remoteConnectionConfig?.password;
       const port = remoteConnectionConfig?.port;
 
-      if (!(db && host && username && password)) return null;
-      // http://username:password@localhost:5984/my_database
-      const connUrl = `http://${username}:${password}@${host}:${port}/${db}`;
-      return connUrl;
+      if (db && host && port) {
+        if (username && password) {
+          // http://username:password@localhost:5984/my_database
+          return `http://${username}:${password}@${host}:${port}/${db}`;
+        }
+        return `http://${host}:${port}/${db}`;
+      }
+
+      const connUrl02 = remoteProxyConnectionConfig?.connectionUrl;
+      if (connUrl02) return connUrl02;
+
+      return null;
     })();
 
     const localSqliteDbFilePath = (() => {

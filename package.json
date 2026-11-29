@@ -1,6 +1,6 @@
 {
   "name": "mocody",
-  "version": "0.8.6",
+  "version": "0.8.8",
   "description": "Implementation of single table design, and unified query access for MongoDB, CouchDB, and dynamoDB",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -55,7 +55,7 @@
     "dist"
   ],
   "engines": {
-    "node": ">=24.19"
+    "node": ">=26"
   },
   "tsup": {
     "entry": [
