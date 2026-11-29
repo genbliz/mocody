@@ -1,19 +1,19 @@
 import PouchDB from "pouchdb-core";
-import SqliteAdapter from "pouchdb-adapter-node-sqlite";
-import HttpPouch from "pouchdb-adapter-http";
+import sqliteAdapter from "pouchdb-adapter-node-sqlite";
+import httpPouch from "pouchdb-adapter-http";
 import mapreduce from "pouchdb-mapreduce";
 import replication from "pouchdb-replication";
 import pouchdbFind from "pouchdb-find";
 
+const sqliteAdapter01 = (sqliteAdapter as any).default ?? sqliteAdapter;
 const pouchdbFind01 = (pouchdbFind as any).default ?? pouchdbFind;
-const sqliteAdapter01 = (SqliteAdapter as any).default ?? SqliteAdapter;
 const mapreduce01 = (mapreduce as any).default ?? mapreduce;
-const HttpPouch01 = (HttpPouch as any).default ?? HttpPouch;
+const httpPouch01 = (httpPouch as any).default ?? httpPouch;
 const replication01 = (replication as any).default ?? replication;
 
 PouchDB.plugin(sqliteAdapter01)
   //
-  .plugin(HttpPouch01)
+  .plugin(httpPouch01)
   .plugin(pouchdbFind01)
   .plugin(mapreduce01)
   .plugin(replication01);
