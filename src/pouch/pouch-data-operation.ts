@@ -561,8 +561,8 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
 
     const partitionSortKeyQuery = paramOption.sortKeyQuery
       ? {
-          ...{ [index_SortKeyFieldName]: paramOption.sortKeyQuery },
           ...{ [index_PartitionKeyFieldName]: paramOption.partitionKeyValue },
+          ...{ [index_SortKeyFieldName]: paramOption.sortKeyQuery },
         }
       : { [index_PartitionKeyFieldName]: paramOption.partitionKeyValue };
 
