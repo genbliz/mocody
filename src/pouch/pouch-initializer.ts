@@ -285,9 +285,8 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
       const host = remoteConnectionConfig?.host;
       if (connUrl01 || host) return false;
       const connectionUrl = remoteProxyConnectionConfig?.connectionUrl;
-      const token01 = remoteProxyConnectionConfig?.connectionUrl;
-      if (connectionUrl && token01) return true;
-      return false;
+      const token01 = remoteProxyConnectionConfig?.token; // Fixed typo here
+      return Boolean(connectionUrl && token01);
     })();
 
     const remoteConnectionUrl = (() => {
