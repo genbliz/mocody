@@ -202,7 +202,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
 
   private async pouch_findPartitionedDocs({ featureEntity, selector, fields, use_index, sort, limit, skip }: IFindOptions) {
     const db01 = await this.pouch_getDbInstance();
-    const params01: PouchDB.Find.FindRequest<T> = {
+    const params: PouchDB.Find.FindRequest<T> = {
       selector: {
         ...selector,
         featureEntity: { $eq: featureEntity },
@@ -213,8 +213,11 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
       limit,
       skip,
     };
-    LoggingService.logAsString(params01);
-    return await db01.find(params01);
+    LoggingService.logAsString({
+      "@pouch_findPartitionedDocs": true,
+      params,
+    });
+    return await db01.find(params);
   }
 
   async deleteById({ nativeId }: { nativeId: string }) {

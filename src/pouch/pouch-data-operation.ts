@@ -564,7 +564,10 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
           ...{ [index_PartitionKeyFieldName]: paramOption.partitionKeyValue },
           ...{ [index_SortKeyFieldName]: paramOption.sortKeyQuery },
         }
-      : { [index_PartitionKeyFieldName]: paramOption.partitionKeyValue };
+      : {
+          ...{ [index_PartitionKeyFieldName]: paramOption.partitionKeyValue },
+          ...{ [index_SortKeyFieldName]: { $gt: null } },
+        };
 
     if (!enableRelationFetch) {
       /** This block avoids query data leak */
@@ -622,7 +625,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
       sort01.push({ [index_SortKeyFieldName]: "asc" });
     }
 
-    LoggingService.log({
+    LoggingService.logAsString({
       queryDefDataOrdered,
       sort: sort01,
       paramOption,
@@ -693,7 +696,27 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
       }
     }
 
-    const data = await this._mocody_pouchDbInstance().findPartitionedDocs({
+    if (sort01?.length) {
+      // In PouchDB, every field in sort must also exist in selector.
+      // If you sort by a field without filtering on it, PouchDB ignores your index and throws this error
+
+      const queryFields: Record<string, string> = {};
+
+      Object.keys(queryDefDataOrdered).forEach((f) => {
+        if (f) {
+          queryFields[f] = f;
+        }
+      });
+
+      sort01.forEach((f) => {
+        const key01 = Object.keys(f)[0];
+        if (key01 && !queryFields[key01]) {
+          queryDefDataOrdered[key01] = { $gt: null };
+        }
+      });
+    }
+
+    const dataResults = await this._mocody_pouchDbInstance().findPartitionedDocs({
       featureEntity: this._mocody_featureEntityValue,
       selector: { ...queryDefDataOrdered },
       fields: projection,
@@ -703,7 +726,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
       skip: moreFindOption.skip,
     });
 
-    const results = data?.docs?.map((item) => {
+    const results = dataResults?.docs?.map((item) => {
       return this._mocody_stripNonRequiredOutputData<TData>({ dataObj: item });
     });
 
