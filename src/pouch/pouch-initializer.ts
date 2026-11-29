@@ -1,7 +1,6 @@
 import type Nano from "nano";
 import throat from "throat";
 import path from "node:path";
-//
 import PouchDB from "./custom-pouch";
 import { LoggingService } from "../helpers/logging-service";
 import type { IMocodyCoreEntityModel } from "../core/base-schema";
@@ -25,7 +24,6 @@ type IOptions = {
   localSqliteDbConfig?: {
     fileName: string;
     folderFullPath: string;
-    fileExt?: ".sqlite" | ".db";
   };
   remoteConnectionConfig?: {
     /**
@@ -312,14 +310,12 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
 
     const localSqliteDbFilePath = (() => {
       const dbName01 = localSqliteDbConfig?.fileName;
-      const fileExtension01 = localSqliteDbConfig?.fileExt || ".sqlite";
+      const folderFullPath01 = localSqliteDbConfig?.folderFullPath;
 
-      if (!localSqliteDbConfig?.folderFullPath) return undefined;
-      if (!localSqliteDbConfig?.fileExt) return undefined;
+      if (!folderFullPath01) return undefined;
       if (!dbName01) return undefined;
       //
-      const fileName = `${dbName01}${fileExtension01}`;
-      return path.join(localSqliteDbConfig.folderFullPath, fileName);
+      return path.join(folderFullPath01, dbName01);
     })();
 
     if (isLocalFirst) {
