@@ -2,12 +2,7 @@ import type Nano from "nano";
 import throat from "throat";
 import path from "node:path";
 //
-import PouchDB00 from "pouchdb-core";
-import pouchdbFind from "pouchdb-find";
-import pouchdbhttp from "pouchdb-adapter-http";
-import pouchdbmapreduce from "pouchdb-mapreduce";
-import pouchdbreplication from "pouchdb-replication";
-//
+import PouchDB from "./custom-pouch";
 import { LoggingService } from "../helpers/logging-service";
 import type { IMocodyCoreEntityModel } from "../core/base-schema";
 import { MocodyGenericError } from "../helpers/errors";
@@ -40,10 +35,22 @@ type IOptions = {
      *
      * proxy sample: http://sync.example.com/db-sync
      */
-    connectionUrl: string;
+    connectionUrl?: string;
+    //
     databaseName?: string;
-    proxyAuthToken?: string;
-    isProxy?: boolean;
+    host?: string;
+    port?: number;
+    username?: string;
+    password?: string;
+  };
+  remoteProxyConnectionConfig?: {
+    /**
+     * proxy sample: http://127.0.0.1:8701/db-sync
+     *
+     * proxy sample: http://sync.example.com/db-sync
+     */
+    connectionUrl: string;
+    token?: string;
   };
   syncConfig?: {
     isLiveSync?: boolean;
@@ -74,7 +81,6 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
   private _pouchInstance: PouchDB.Database<T> | undefined;
   private readonly _docMetaFieldsObJ = this.docMetaFieldsObject();
   private readonly baseConfig: IOptions;
-  private pouchWithPlugins: typeof PouchDB00 | null = null;
 
   constructor(baseConfig: IOptions) {
     this.baseConfig = baseConfig;
@@ -229,26 +235,6 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
     return await concurrency(() => this.pouch_getDbInstanceBase());
   }
 
-  // private getPouchWithPlugins() {
-  //   return (
-  //     PouchDB00.plugin(pouchdbhttp)
-  //       //
-  //       .plugin(pouchdbmapreduce)
-  //       .plugin(pouchdbreplication)
-  //       .plugin(pouchdbFind)
-  //   );
-  // }
-
-  private getPouchWithPlugins() {
-    if (!this.pouchWithPlugins) {
-      this.pouchWithPlugins = PouchDB00.plugin(pouchdbhttp)
-        .plugin(pouchdbmapreduce)
-        .plugin(pouchdbreplication)
-        .plugin(pouchdbFind);
-    }
-    return this.pouchWithPlugins;
-  }
-
   private createRemoteDB({
     proxyAuthToken,
     remoteConnectionUrl,
@@ -256,20 +242,22 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
     proxyAuthToken?: string;
     remoteConnectionUrl: string;
   }): PouchDB.Database<T> {
-    const PouchDB = this.getPouchWithPlugins();
-    return new PouchDB<T>(remoteConnectionUrl, {
-      fetch: (url, opts) => {
-        const headers = new Headers(opts?.headers);
-        if (proxyAuthToken) {
-          headers.set("Authorization", `Bearer ${proxyAuthToken}`);
-        }
-        return PouchDB.fetch(url, {
-          ...opts,
-          headers,
-          credentials: "omit",
-        });
-      },
-    });
+    if (proxyAuthToken) {
+      return new PouchDB<T>(remoteConnectionUrl, {
+        fetch: (url, opts) => {
+          const headers = new Headers(opts?.headers);
+          if (proxyAuthToken) {
+            headers.set("Authorization", `Bearer ${proxyAuthToken}`);
+          }
+          return PouchDB.fetch(url, {
+            ...opts,
+            headers,
+            credentials: "omit",
+          });
+        },
+      });
+    }
+    return new PouchDB<T>(remoteConnectionUrl);
   }
 
   private async pouch_getDbInstanceBase() {
@@ -282,14 +270,37 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
       localSqliteDbConfig,
       remoteConnectionConfig,
       syncConfig,
+      remoteProxyConnectionConfig,
     } = this.baseConfig;
 
     const isLocalFirst = connType === "LOCAL_FIRST";
     const isRemoteFirst = connType === "REMOTE_FIRST";
 
+    const isProxyConnection = (() => {
+      const connUrl01 = remoteConnectionConfig?.connectionUrl;
+      const host = remoteConnectionConfig?.host;
+      if (connUrl01 || host) return false;
+      const connectionUrl = remoteProxyConnectionConfig?.connectionUrl;
+      const token01 = remoteProxyConnectionConfig?.connectionUrl;
+      if (connectionUrl && token01) return true;
+      return false;
+    })();
+
     const remoteConnectionUrl = (() => {
-      const connUrl = remoteConnectionConfig?.connectionUrl;
-      if (!connUrl) return undefined;
+      const connUrl01 = remoteConnectionConfig?.connectionUrl;
+      if (connUrl01) return connUrl01;
+      const connUrl02 = remoteProxyConnectionConfig?.connectionUrl;
+      if (connUrl02) return connUrl02;
+
+      const db = remoteConnectionConfig?.databaseName;
+      const host = remoteConnectionConfig?.host;
+      const username = remoteConnectionConfig?.username;
+      const password = remoteConnectionConfig?.password;
+      const port = remoteConnectionConfig?.port;
+
+      if (!(db && host && username && password)) return null;
+      // http://username:password@localhost:5984/my_database
+      const connUrl = `http://${username}:${password}@${host}:${port}/${db}`;
       return connUrl;
     })();
 
@@ -310,27 +321,38 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
         throw new MocodyGenericError("localSqliteDbFilePath not defined");
       }
 
-      const PouchDB = this.getPouchWithPlugins();
+      this._pouchInstance = new PouchDB(localSqliteDbFilePath, { adapter: "sqlite3" });
 
-      this._pouchInstance = new PouchDB(localSqliteDbFilePath, { adapter: "nodesqlite" });
+      try {
+        if (indexes?.length) {
+          for (const indexItem of indexes) {
+            LoggingService.log({ local_indexItem: indexItem });
+            await this.pouch_createIndex({ ...indexItem, dbx: this._pouchInstance });
+          }
+        }
+      } catch (error) {
+        LoggingService.error(error);
+      }
     } else {
       if (!remoteConnectionUrl) {
         throw new MocodyGenericError("couchRemoteConnectionUrl not defined");
       }
+
       this._pouchInstance = this.createRemoteDB({
         remoteConnectionUrl,
-        proxyAuthToken: remoteConnectionConfig?.proxyAuthToken,
+        proxyAuthToken: isProxyConnection ? remoteProxyConnectionConfig?.token : undefined,
       });
-    }
 
-    try {
-      if (indexes?.length) {
-        for (const indexItem of indexes) {
-          await this.pouch_createIndex({ ...indexItem, dbx: this._pouchInstance });
+      try {
+        if (indexes?.length && !isProxyConnection) {
+          for (const indexItem of indexes) {
+            LoggingService.log({ remote_indexItem: indexItem });
+            await this.pouch_createIndex({ ...indexItem, dbx: this._pouchInstance });
+          }
         }
+      } catch (error) {
+        LoggingService.error(error);
       }
-    } catch (error) {
-      LoggingService.error(error);
     }
 
     const filterSelector01 = syncConfig?.filterSelector || undefined;
@@ -342,113 +364,74 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
       throw new MocodyGenericError("filterSelector not defined");
     }
 
+    type IConnSyncOpt = {
+      syncOptions: PouchDB.Replication.SyncOptions;
+      connUrlOrPath: string;
+    };
+
+    const connSyncOption01 = {} as IConnSyncOpt;
+
     if (isLocalFirst && remoteConnectionUrl) {
       if (syncConfig?.isLiveSync) {
-        this._pouchInstance
-          .sync(remoteConnectionUrl, {
-            live: true,
-            retry: true,
-            batch_size: batchSize01,
-            heartbeat: heartbeat01,
-            timeout: heartbeat01 * 2,
-            selector: filterSelector01,
-            back_off_function: (delay) => {
-              if (delay === 0) return 20_00; // Start retries at 2 seconds
-              return Math.min(delay * 2, backoffDelaySeconds01); // Double up to max 60 seconds
-            },
-          })
-          .on("change", (change) => {
-            LoggingService.log({ pouch_replication_change: change });
-          })
-          .on("paused", (info) => {
-            // replication was paused, usually because of a lost connection
-            LoggingService.log({ pouch_replication_paused: info });
-          })
-          .on("error", (err) => {
-            // totally unhandled error (shouldn't happen)
-            LoggingService.log({ pouch_replication_error: err });
-          })
-          .on("active", () => {
-            LoggingService.log(`Pouch:::Connection active`);
-          })
-          .on("denied", (err) => {
-            LoggingService.log(`Pouch:::Connection denied`);
-          });
+        connSyncOption01.connUrlOrPath = remoteConnectionUrl;
+        connSyncOption01.syncOptions = {
+          live: true,
+          retry: true,
+          batch_size: batchSize01,
+          heartbeat: heartbeat01,
+          timeout: heartbeat01 * 2,
+          selector: filterSelector01,
+          back_off_function: (delay) => {
+            if (delay === 0) return 2_000; // Start retries at 2 seconds
+            return Math.min(delay * 2, backoffDelaySeconds01); // Double up to max 60 seconds
+          },
+        };
       } else {
-        this._pouchInstance
-          .sync(remoteConnectionUrl, { selector: filterSelector01 })
-          .on("change", (change) => {
-            LoggingService.log({ pouch_replication_change: change });
-          })
-          .on("paused", (info) => {
-            // replication was paused, usually because of a lost connection
-            LoggingService.log({ pouch_replication_paused: info });
-          })
-          .on("error", (err) => {
-            // totally unhandled error (shouldn't happen)
-            LoggingService.log({ pouch_replication_error: err });
-          })
-          .on("active", () => {
-            LoggingService.log(`Pouch:::Connection active`);
-          })
-          .on("denied", (err) => {
-            LoggingService.log(`Pouch:::Connection denied`);
-          });
+        connSyncOption01.connUrlOrPath = remoteConnectionUrl;
+        connSyncOption01.syncOptions = {
+          selector: filterSelector01,
+        };
       }
     } else if (isRemoteFirst && localSqliteDbFilePath) {
       if (syncConfig?.isLiveSync) {
-        this._pouchInstance
-          .sync(localSqliteDbFilePath, {
-            live: true,
-            retry: true,
-            batch_size: batchSize01,
-            heartbeat: heartbeat01,
-            timeout: heartbeat01 * 2,
-            selector: filterSelector01,
-            back_off_function: (delay) => {
-              if (delay === 0) return 20_00; // Start retries at 2 seconds
-              return Math.min(delay * 2, backoffDelaySeconds01); // Double up to max 60 seconds
-            },
-          })
-          .on("change", (change) => {
-            LoggingService.log({ pouch_replication_change: change });
-          })
-          .on("paused", (info) => {
-            // replication was paused, usually because of a lost connection
-            LoggingService.log({ pouch_replication_paused: info });
-          })
-          .on("error", (err) => {
-            // totally unhandled error (shouldn't happen)
-            LoggingService.log({ pouch_replication_error: err });
-          })
-          .on("active", () => {
-            LoggingService.log(`Pouch:::Connection active`);
-          })
-          .on("denied", (err) => {
-            LoggingService.log(`Pouch:::Connection denied`);
-          });
+        connSyncOption01.connUrlOrPath = localSqliteDbFilePath;
+        connSyncOption01.syncOptions = {
+          live: true,
+          retry: true,
+          batch_size: batchSize01,
+          heartbeat: heartbeat01,
+          timeout: heartbeat01 * 2,
+          selector: filterSelector01,
+          back_off_function: (delay) => {
+            if (delay === 0) return 2_000; // Start retries at 2 seconds
+            return Math.min(delay * 2, backoffDelaySeconds01); // Double up to max 60 seconds
+          },
+        };
       } else {
-        this._pouchInstance
-          .sync(localSqliteDbFilePath, { selector: filterSelector01 })
-          .on("change", (change) => {
-            LoggingService.log({ pouch_replication_change: change });
-          })
-          .on("paused", (info) => {
-            // replication was paused, usually because of a lost connection
-            LoggingService.log({ pouch_replication_paused: info });
-          })
-          .on("error", (err) => {
-            // totally unhandled error (shouldn't happen)
-            LoggingService.log({ pouch_replication_error: err });
-          })
-          .on("active", () => {
-            LoggingService.log(`Pouch:::Connection active`);
-          })
-          .on("denied", () => {
-            LoggingService.log(`Pouch:::Connection denied`);
-          });
+        connSyncOption01.connUrlOrPath = localSqliteDbFilePath;
+        connSyncOption01.syncOptions = { selector: filterSelector01 };
       }
     }
+
+    this._pouchInstance
+      .sync(connSyncOption01.connUrlOrPath, connSyncOption01.syncOptions)
+      .on("change", (change) => {
+        LoggingService.log({ pouch_replication_change: change });
+      })
+      .on("paused", (info) => {
+        // replication was paused, usually because of a lost connection
+        LoggingService.log({ pouch_replication_paused: info });
+      })
+      .on("error", (err) => {
+        // totally unhandled error (shouldn't happen)
+        LoggingService.log({ pouch_replication_error: err });
+      })
+      .on("active", () => {
+        LoggingService.log(`Pouch:::Connection active`);
+      })
+      .on("denied", (err) => {
+        LoggingService.log(`Pouch:::Connection denied`);
+      });
 
     await UtilService.waitUntilMilliseconds(800);
 
