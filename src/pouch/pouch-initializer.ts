@@ -373,9 +373,9 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
 
     const connSyncOption01 = {} as IConnSyncOpt;
 
-    if (isLocalFirst && remoteConnectionUrl) {
+    if (isLocalFirst && localSqliteDbFilePath) {
       if (syncConfig?.isLiveSync) {
-        connSyncOption01.connUrlOrPath = remoteConnectionUrl;
+        connSyncOption01.connUrlOrPath = localSqliteDbFilePath;
         connSyncOption01.syncOptions = {
           live: true,
           retry: true,
@@ -389,14 +389,14 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
           },
         };
       } else {
-        connSyncOption01.connUrlOrPath = remoteConnectionUrl;
+        connSyncOption01.connUrlOrPath = localSqliteDbFilePath;
         connSyncOption01.syncOptions = {
           selector: filterSelector01,
         };
       }
-    } else if (isRemoteFirst && localSqliteDbFilePath) {
+    } else if (isRemoteFirst && remoteConnectionUrl) {
       if (syncConfig?.isLiveSync) {
-        connSyncOption01.connUrlOrPath = localSqliteDbFilePath;
+        connSyncOption01.connUrlOrPath = remoteConnectionUrl;
         connSyncOption01.syncOptions = {
           live: true,
           retry: true,
@@ -410,7 +410,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
           },
         };
       } else {
-        connSyncOption01.connUrlOrPath = localSqliteDbFilePath;
+        connSyncOption01.connUrlOrPath = remoteConnectionUrl;
         connSyncOption01.syncOptions = { selector: filterSelector01 };
       }
     }
@@ -418,15 +418,15 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
     this._pouchInstance
       .sync(connSyncOption01.connUrlOrPath, connSyncOption01.syncOptions)
       .on("change", (change) => {
-        LoggingService.log({ pouch_replication_change: change });
+        LoggingService.log({ pouch_replication_change: change || null });
       })
       .on("paused", (info) => {
         // replication was paused, usually because of a lost connection
-        LoggingService.log({ pouch_replication_paused: info });
+        LoggingService.log({ pouch_replication_paused: info || null });
       })
       .on("error", (err) => {
         // totally unhandled error (shouldn't happen)
-        LoggingService.log({ pouch_replication_error: err });
+        LoggingService.log({ pouch_replication_error: err || null });
       })
       .on("active", () => {
         LoggingService.log(`Pouch:::Connection active`);
