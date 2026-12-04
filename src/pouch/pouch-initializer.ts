@@ -264,6 +264,16 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
     return new PouchDB<T>(remoteConnectionUrl);
   }
 
+  // public async pouch_manualSync() {
+  //   if (!this._syncTargetDb) {
+  //     throw new MocodyGenericError("Sync target database not initialized");
+  //   }
+  //   const localOrPrimaryDb = await this.pouch_getDbInstanceBase();
+  //   return localOrPrimaryDb.sync(this._syncTargetDb, {
+  //     selector: this.baseConfig.syncConfig?.filterSelector,
+  //   });
+  // }
+
   private async pouch_getDbInstanceBase() {
     if (this._pouchInstance) return this._pouchInstance;
 
@@ -325,6 +335,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
 
     if (isLocalFirst) {
       if (!localSqliteDbFilePath) {
+        this._pouchInstance = undefined;
         throw new MocodyGenericError("localSqliteDbFilePath not defined");
       }
 
@@ -333,7 +344,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
       try {
         if (indexes?.length) {
           for (const indexItem of indexes) {
-            LoggingService.log({ local_indexItem: indexItem });
+            // LoggingService.log({ local_indexItem: indexItem });
             await this.pouch_createIndex({ ...indexItem, dbx: this._pouchInstance });
           }
         }
@@ -342,6 +353,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
       }
     } else {
       if (!remoteConnectionUrl) {
+        this._pouchInstance = undefined;
         throw new MocodyGenericError("couchRemoteConnectionUrl not defined");
       }
 
@@ -353,7 +365,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
       try {
         if (indexes?.length && !isProxyConnection) {
           for (const indexItem of indexes) {
-            LoggingService.log({ remote_indexItem: indexItem });
+            // LoggingService.log({ remote_indexItem: indexItem });
             await this.pouch_createIndex({ ...indexItem, dbx: this._pouchInstance });
           }
         }
@@ -394,6 +406,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
 
     if (isLocalFirst) {
       if (!remoteConnectionUrl) {
+        this._pouchInstance = undefined;
         throw new MocodyGenericError("couchRemoteConnectionUrl not defined for sync");
       }
       // Local instance syncs WITH the Remote instance
@@ -401,9 +414,16 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
         remoteConnectionUrl,
         proxyAuthToken: isProxyConnection ? remoteProxyConnectionConfig?.token : undefined,
       });
-    } else if (isRemoteFirst && localSqliteDbFilePath) {
-      // Remote instance syncs WITH the Local instance
+    } else if (isRemoteFirst) {
+      if (!localSqliteDbFilePath) {
+        this._pouchInstance = undefined;
+        throw new MocodyGenericError("localSqliteDbFilePath not defined for local");
+      }
       syncTargetDb = new PouchDB(localSqliteDbFilePath, { adapter: "sqlite3" });
+    }
+
+    if (!this._pouchInstance) {
+      throw new MocodyGenericError("Instance not initialized");
     }
 
     if (syncTargetDb) {
