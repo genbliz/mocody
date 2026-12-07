@@ -159,11 +159,17 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
 
   private _mocody_getNativePouchId(dataId: string) {
     const { featureEntityValue } = this._mocody_getLocalVariables();
+    if (dataId?.startsWith(`${featureEntityValue}:`)) return dataId;
     return [featureEntityValue, dataId].join(":");
   }
 
   private _mocody_getBaseObject({ dataId }: { dataId: string }) {
-    const { partitionKeyFieldName, sortKeyFieldName, featureEntityValue } = this._mocody_getLocalVariables();
+    const {
+      //
+      partitionKeyFieldName,
+      sortKeyFieldName,
+      featureEntityValue,
+    } = this._mocody_getLocalVariables();
 
     const dataMust = {
       [partitionKeyFieldName]: dataId,
@@ -558,6 +564,9 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
 
     const index_PartitionKeyFieldName = secondaryIndex.partitionKeyFieldName as string;
     const index_SortKeyFieldName = secondaryIndex.sortKeyFieldName as string;
+    const sortKeyIsNumber = secondaryIndex.dataTypes.sortKeyDataType === "N";
+
+    const sortKeyOnEmpty = sortKeyIsNumber ? -999999999999999 : "0";
 
     const partitionSortKeyQuery = paramOption.sortKeyQuery
       ? {
@@ -566,7 +575,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
         }
       : {
           ...{ [index_PartitionKeyFieldName]: paramOption.partitionKeyValue },
-          ...{ [index_SortKeyFieldName]: { $gt: null } },
+          ...{ [index_SortKeyFieldName]: { $gte: sortKeyOnEmpty } },
         };
 
     if (!enableRelationFetch) {
@@ -620,7 +629,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     if (paramOption.sort === "desc") {
       sort01.push({ [index_PartitionKeyFieldName]: "desc" });
       sort01.push({ [index_SortKeyFieldName]: "desc" });
-    } else {
+    } else if (paramOption.sort === "asc") {
       sort01.push({ [index_PartitionKeyFieldName]: "asc" });
       sort01.push({ [index_SortKeyFieldName]: "asc" });
     }
@@ -711,14 +720,18 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
       sort01.forEach((f) => {
         const key01 = Object.keys(f)[0];
         if (key01 && !queryFields[key01]) {
-          queryDefDataOrdered[key01] = { $gt: null };
+          queryDefDataOrdered[key01] = { $gte: sortKeyOnEmpty };
         }
       });
     }
 
+    if (!queryDefDataOrdered["featureEntity"]) {
+      //
+      // queryDefDataOrdered["featureEntity"] = this._mocody_featureEntityValue;
+    }
+
     const dataResults = await this._mocody_pouchDbInstance().findPartitionedDocs({
-      featureEntity: this._mocody_featureEntityValue,
-      selector: { ...queryDefDataOrdered },
+      selector: queryDefDataOrdered,
       fields: projection,
       use_index: paramOption.indexName,
       sort: sort01?.length ? sort01 : undefined,

@@ -1,4 +1,3 @@
-import type Nano from "nano";
 import throat from "throat";
 import path from "node:path";
 import PouchDB from "./custom-pouch";
@@ -10,10 +9,9 @@ import { UtilService } from "../helpers/util-service";
 const concurrency = throat(1);
 
 type IFindOptions = {
-  featureEntity: string;
   skip: number | undefined;
   limit: number | undefined;
-  selector: Nano.MangoSelector;
+  selector: PouchDB.Find.Selector;
   fields: string[] | undefined;
   use_index: string;
   sort?: { [propName: string]: "asc" | "desc" }[];
@@ -120,8 +118,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
       index: {
         fields: fields,
         name: indexName,
-        ddoc: indexName,
-        type: "json",
+        ddoc: `${indexName}_doc`,
       },
     });
   }
@@ -188,36 +185,44 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
     return data01;
   }
 
-  async findPartitionedDocs({ featureEntity, selector, fields, use_index, sort, limit, skip }: IFindOptions) {
-    return await this.pouch_findPartitionedDocs({
-      featureEntity,
+  async findPartitionedDocs({ selector, fields, use_index, sort, limit, skip }: IFindOptions) {
+    const db01 = await this.pouch_getDbInstance();
+    const indexeList = await db01.getIndexes();
+    const useIndexData = indexeList.indexes.find((f) => f.name === use_index);
+
+    const useIndex01: [string, string] | undefined = (() => {
+      if (useIndexData?.ddoc) {
+        return [useIndexData.ddoc, useIndexData.name];
+      }
+      return undefined;
+    })();
+
+    LoggingService.logAsString({
+      "@pouch_findPartitionedDocs": true,
+      useIndex01,
+    });
+
+    const params: PouchDB.Find.FindRequest<T> = {
       selector,
       fields,
-      use_index,
-      sort,
-      limit,
-      skip,
-    });
-  }
-
-  private async pouch_findPartitionedDocs({ featureEntity, selector, fields, use_index, sort, limit, skip }: IFindOptions) {
-    const db01 = await this.pouch_getDbInstance();
-    const params: PouchDB.Find.FindRequest<T> = {
-      selector: {
-        ...selector,
-        featureEntity: { $eq: featureEntity },
-      },
-      fields,
-      use_index,
+      use_index: useIndex01,
       sort: sort?.length ? sort : undefined,
       limit,
       skip,
     };
+
     LoggingService.logAsString({
       "@pouch_findPartitionedDocs": true,
       params,
     });
-    return await db01.find(params);
+
+    const result01 = await db01.find(params);
+
+    LoggingService.logAsString({
+      "@pouch_findPartitionedDocs": true,
+      result01,
+    });
+    return result01;
   }
 
   async deleteById({ nativeId }: { nativeId: string }) {
@@ -344,8 +349,11 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
       try {
         if (indexes?.length) {
           for (const indexItem of indexes) {
-            // LoggingService.log({ local_indexItem: indexItem });
-            await this.pouch_createIndex({ ...indexItem, dbx: this._pouchInstance });
+            await this.pouch_createIndex({
+              fields: indexItem.fields,
+              indexName: indexItem.indexName,
+              dbx: this._pouchInstance,
+            });
           }
         }
       } catch (error) {
