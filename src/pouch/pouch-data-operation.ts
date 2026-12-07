@@ -774,7 +774,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
       throw this._mocody_createGenericError("Record with conditions does not exists for deletion");
     }
 
-    const result = await this._mocody_pouchDbInstance().deleteById({
+    const result = await this._mocody_pouchDbInstance().pouch_deleteById({
       nativeId: dataInDb._id,
     });
 

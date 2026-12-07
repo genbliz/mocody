@@ -125,12 +125,18 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
 
   async getById({ nativeId }: { nativeId: string }) {
     const doc = await this.pouch_getById({ nativeId });
+    if (!doc) return null;
     return this.toBasicDoc_RemovePouchMeta(doc);
   }
 
   async pouch_getById({ nativeId }: { nativeId: string }) {
-    const db01 = await this.pouch_getDbInstance();
-    return await db01.get(nativeId);
+    try {
+      const db01 = await this.pouch_getDbInstance();
+      return await db01.get(nativeId);
+    } catch (error: any) {
+      if (error?.status === 404) return null;
+      throw error;
+    }
   }
 
   async getManyByIds({ nativeIds }: { nativeIds: string[] }) {
@@ -139,7 +145,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
     for (const item of results.rows) {
       if (item && "doc" in item && item.doc) {
         const doc01 = this.toBasicDoc_RemovePouchMeta(item.doc);
-        dataList.push(doc01);
+        if (doc01) dataList.push(doc01);
       }
     }
     return dataList;
@@ -225,14 +231,12 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
     return result01;
   }
 
-  async deleteById({ nativeId }: { nativeId: string }) {
-    const db01 = await this.pouch_deleteById({ nativeId });
-    return db01;
-  }
-
   async pouch_deleteById({ nativeId }: { nativeId: string }) {
     const db01 = await this.pouch_getDbInstance();
     const doc = await this.pouch_getById({ nativeId });
+    if (!doc?._id) {
+      throw new MocodyGenericError(`Record does not exists`);
+    }
     const response = await db01.remove({
       _id: doc._id,
       _rev: doc._rev,
@@ -460,6 +464,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
   }
 
   private toBasicDoc_RemovePouchMeta(doc: PouchDB.Core.Document<T> | T | Partial<T>) {
+    if (!doc) return null;
     const cleanDoc = {} as T;
     if (!doc) return cleanDoc;
     for (const key in doc) {
