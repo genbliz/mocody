@@ -322,14 +322,19 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
         const password = remoteConnectionConfig?.password;
         const port = remoteConnectionConfig?.port;
 
-        if (db && host && port) {
+        if (host && port) {
           if (username && password) {
             // http://username:password@localhost:5984/my_database
-            return `http://${username}:${password}@${host}:${port}/${db}`;
+            if (db) {
+              return `http://${username}:${password}@${host}:${port}/${db}`;
+            }
+            return `http://${username}:${password}@${host}:${port}`;
           }
-          return `http://${host}:${port}/${db}`;
+          if (db) {
+            return `http://${host}:${port}/${db}`;
+          }
+          return `http://${host}:${port}`;
         }
-
         return null;
       }
 
