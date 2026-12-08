@@ -80,7 +80,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
   private _pouchInstance: PouchDB.Database<T> | undefined;
   private readonly _docMetaFieldsObJ = this.docMetaFieldsObject();
   private readonly baseConfig: IOptions;
-  private readonly db_adapter: "leveldb" | "sqlite3" | "nodesqlite" = "leveldb";
+  private readonly db_adapter: "leveldb" | "sqlite3" | "nodesqlite" = "sqlite3";
 
   constructor(baseConfig: IOptions) {
     this.baseConfig = baseConfig;
@@ -306,7 +306,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
           LoggingService.error(error);
         }
       }
-      const indexItemList = dbx.getIndexes();
+      const indexItemList = await dbx.getIndexes();
       LoggingService.log({ domain, indexItemList });
       LoggingService.logAsString({ domain, indexItemList });
     }
@@ -334,6 +334,17 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
       const connectionUrl = remoteProxyConnectionConfig?.connectionUrl;
       const token01 = remoteProxyConnectionConfig?.token; // Fixed typo here
       return Boolean(connectionUrl && token01);
+    })();
+
+    const isAnyRemoteEnabled = (() => {
+      if (remoteConnectionConfig?.isEnabled) return true;
+      if (remoteProxyConnectionConfig?.isEnabled) return true;
+      return false;
+    })();
+
+    const isLocalEnabled = (() => {
+      if (localSqliteDbConfig?.isEnabled) return true;
+      return false;
     })();
 
     const remoteConnectionUrl = (() => {
@@ -402,7 +413,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
           domain: "@localSqliteDbFilePath",
         });
       }
-    } else {
+    } else if (isRemoteFirst) {
       if (!remoteConnectionUrl) {
         this._pouchInstance = undefined;
         throw new MocodyGenericError("couchRemoteConnectionUrl not defined");
@@ -420,6 +431,8 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
           domain: "@couchRemoteConnectionUrl",
         });
       }
+    } else {
+      throw new MocodyGenericError("Invalid connection type");
     }
 
     const filterSelector01 = syncConfig?.filterSelector || undefined;
@@ -453,37 +466,41 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
     let syncTargetDb: PouchDB.Database<T> | null = null;
 
     if (isLocalFirst) {
-      if (!remoteConnectionUrl) {
-        this._pouchInstance = undefined;
-        throw new MocodyGenericError("couchRemoteConnectionUrl not defined for sync");
-      }
-      // Local instance syncs WITH the Remote instance
-      syncTargetDb = this.createRemoteDB({
-        remoteConnectionUrl,
-        proxyAuthToken: isProxyConnection ? remoteProxyConnectionConfig?.token : undefined,
-      });
-
-      if (!isProxyConnection && syncTargetDb && this._pouchInstance) {
-        await this.applyIndexes({
-          dbx: syncTargetDb,
-          indexData: indexes,
-          domain: "@SYNC__couchRemoteConnectionUrl",
+      if (isAnyRemoteEnabled) {
+        if (!remoteConnectionUrl) {
+          this._pouchInstance = undefined;
+          throw new MocodyGenericError("couchRemoteConnectionUrl not defined for sync");
+        }
+        // Local instance syncs WITH the Remote instance
+        syncTargetDb = this.createRemoteDB({
+          remoteConnectionUrl,
+          proxyAuthToken: isProxyConnection ? remoteProxyConnectionConfig?.token : undefined,
         });
+
+        if (!isProxyConnection && syncTargetDb && this._pouchInstance) {
+          await this.applyIndexes({
+            dbx: syncTargetDb,
+            indexData: indexes,
+            domain: "@SYNC__couchRemoteConnectionUrl",
+          });
+        }
       }
     } else if (isRemoteFirst) {
-      if (!localSqliteDbFilePath) {
-        this._pouchInstance = undefined;
-        throw new MocodyGenericError("localSqliteDbFilePath not defined for local");
-      }
+      if (isLocalEnabled) {
+        if (!localSqliteDbFilePath) {
+          this._pouchInstance = undefined;
+          throw new MocodyGenericError("localSqliteDbFilePath not defined for local");
+        }
 
-      syncTargetDb = new PouchDB<T>(localSqliteDbFilePath, { adapter: this.db_adapter });
+        syncTargetDb = new PouchDB<T>(localSqliteDbFilePath, { adapter: this.db_adapter });
 
-      if (syncTargetDb && this._pouchInstance) {
-        await this.applyIndexes({
-          dbx: syncTargetDb,
-          indexData: indexes,
-          domain: "@SYNC__localSqliteDbFilePath",
-        });
+        if (syncTargetDb && this._pouchInstance) {
+          await this.applyIndexes({
+            dbx: syncTargetDb,
+            indexData: indexes,
+            domain: "@SYNC__localSqliteDbFilePath",
+          });
+        }
       }
     }
 
