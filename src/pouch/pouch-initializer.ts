@@ -80,6 +80,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
   private _pouchInstance: PouchDB.Database<T> | undefined;
   private readonly _docMetaFieldsObJ = this.docMetaFieldsObject();
   private readonly baseConfig: IOptions;
+  private readonly db_adapter: "leveldb" | "sqlite3" | "nodesqlite" = "leveldb";
 
   constructor(baseConfig: IOptions) {
     this.baseConfig = baseConfig;
@@ -392,7 +393,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
         throw new MocodyGenericError("localSqliteDbFilePath not defined");
       }
 
-      this._pouchInstance = new PouchDB(localSqliteDbFilePath, { adapter: "sqlite3" });
+      this._pouchInstance = new PouchDB(localSqliteDbFilePath, { adapter: this.db_adapter });
 
       if (this._pouchInstance) {
         await this.applyIndexes({
@@ -475,7 +476,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
         throw new MocodyGenericError("localSqliteDbFilePath not defined for local");
       }
 
-      syncTargetDb = new PouchDB<T>(localSqliteDbFilePath, { adapter: "sqlite3" });
+      syncTargetDb = new PouchDB<T>(localSqliteDbFilePath, { adapter: this.db_adapter });
 
       if (syncTargetDb && this._pouchInstance) {
         await this.applyIndexes({
