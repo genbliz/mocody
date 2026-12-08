@@ -10,8 +10,8 @@ const sqliteAdapter01 = (sqliteAdapter as any)?.default ?? sqliteAdapter;
 PouchDB.plugin(sqliteAdapter01)
   //
   .plugin(httpPouch)
-  .plugin(pouchdbFind)
   .plugin(mapreduce)
+  .plugin(pouchdbFind)
   .plugin(replication);
 
 export default PouchDB;

@@ -287,6 +287,30 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
   //   });
   // }
 
+  async applyIndexes({ indexData, dbx, domain }: { indexData: IOptions["indexes"]; dbx: PouchDB.Database<T>; domain: string }) {
+    if (indexData?.length && dbx) {
+      for (const indexItem of indexData) {
+        try {
+          const indexItem_result = await this.pouch_createIndex({
+            fields: indexItem.fields,
+            indexName: indexItem.indexName,
+            dbx,
+          });
+          LoggingService.log({
+            indexItem,
+            domain,
+            indexItem_result,
+          });
+        } catch (error) {
+          LoggingService.error(error);
+        }
+      }
+      const indexItemList = dbx.getIndexes();
+      LoggingService.log({ domain, indexItemList });
+      LoggingService.logAsString({ domain, indexItemList });
+    }
+  }
+
   private async pouch_getDbInstanceBase() {
     if (this._pouchInstance) return this._pouchInstance;
 
@@ -370,18 +394,12 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
 
       this._pouchInstance = new PouchDB(localSqliteDbFilePath, { adapter: "sqlite3" });
 
-      try {
-        if (indexes?.length) {
-          for (const indexItem of indexes) {
-            await this.pouch_createIndex({
-              fields: indexItem.fields,
-              indexName: indexItem.indexName,
-              dbx: this._pouchInstance,
-            });
-          }
-        }
-      } catch (error) {
-        LoggingService.error(error);
+      if (this._pouchInstance) {
+        await this.applyIndexes({
+          dbx: this._pouchInstance,
+          indexData: indexes,
+          domain: "@localSqliteDbFilePath",
+        });
       }
     } else {
       if (!remoteConnectionUrl) {
@@ -394,28 +412,12 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
         proxyAuthToken: isProxyConnection ? remoteProxyConnectionConfig?.token : undefined,
       });
 
-      try {
-        if (indexes?.length && !isProxyConnection) {
-          await UtilService.waitUntilMilliseconds(1000);
-
-          for (const indexItem of indexes) {
-            const remote_indexItem_result = await this.pouch_createIndex({
-              fields: indexItem.fields,
-              indexName: indexItem.indexName,
-              dbx: this._pouchInstance,
-            });
-
-            LoggingService.log({
-              remote_indexItem: indexItem,
-              remote_indexItem_result,
-            });
-          }
-          const remote_indexItemList = this._pouchInstance.getIndexes();
-          LoggingService.log({ remote_indexItemList });
-          LoggingService.logAsString({ remote_indexItemList });
-        }
-      } catch (error) {
-        LoggingService.error(error);
+      if (!isProxyConnection && this._pouchInstance) {
+        await this.applyIndexes({
+          dbx: this._pouchInstance,
+          indexData: indexes,
+          domain: "@couchRemoteConnectionUrl",
+        });
       }
     }
 
@@ -447,7 +449,7 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
         };
 
     // Determine the opposite target database to sync with
-    let syncTargetDb: PouchDB.Database | null = null;
+    let syncTargetDb: PouchDB.Database<T> | null = null;
 
     if (isLocalFirst) {
       if (!remoteConnectionUrl) {
@@ -459,12 +461,29 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
         remoteConnectionUrl,
         proxyAuthToken: isProxyConnection ? remoteProxyConnectionConfig?.token : undefined,
       });
+
+      if (!isProxyConnection && syncTargetDb && this._pouchInstance) {
+        await this.applyIndexes({
+          dbx: syncTargetDb,
+          indexData: indexes,
+          domain: "@SYNC__couchRemoteConnectionUrl",
+        });
+      }
     } else if (isRemoteFirst) {
       if (!localSqliteDbFilePath) {
         this._pouchInstance = undefined;
         throw new MocodyGenericError("localSqliteDbFilePath not defined for local");
       }
-      syncTargetDb = new PouchDB(localSqliteDbFilePath, { adapter: "sqlite3" });
+
+      syncTargetDb = new PouchDB<T>(localSqliteDbFilePath, { adapter: "sqlite3" });
+
+      if (syncTargetDb && this._pouchInstance) {
+        await this.applyIndexes({
+          dbx: syncTargetDb,
+          indexData: indexes,
+          domain: "@SYNC__localSqliteDbFilePath",
+        });
+      }
     }
 
     if (!this._pouchInstance) {
