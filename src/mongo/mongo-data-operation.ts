@@ -17,7 +17,7 @@ import Joi from "joi";
 import type { IMocodyCoreEntityModel } from "../core/base-schema";
 import { coreSchemaDefinition } from "../core/base-schema";
 import { MocodyErrorUtilsService, MocodyGenericError } from "../helpers/errors";
-import { getJoiValidationErrors } from "../helpers/base-joi-helper";
+import { getJoiValidationErrors, type ISchema, type ISchemaMap } from "../helpers/base-joi-helper";
 import type { MocodyInitializerMongo } from "./mongo-initializer";
 import { MongoFilterQueryOperation } from "./mongo-filter-query-operation";
 import { MongoManageTable } from "./mongo-table-manager";
@@ -25,7 +25,7 @@ import type { Document, FindOptions, SortDirection, TransactionOptions } from "m
 import { ReadConcern, ReadPreference, WriteConcern } from "mongodb";
 
 interface IOptions<T> {
-  schemaDef: Joi.SchemaMap;
+  schemaDef: ISchemaMap;
   mongoDbInitializer: () => MocodyInitializerMongo;
   dataKeyGenerator: () => string;
   featureEntityValue: string;
@@ -48,7 +48,7 @@ export class MongoDataOperation<T> extends RepoModel<T> implements RepoModel<T> 
   private readonly _mocody_entityFieldsKeySet: Set<keyof T>;
   private readonly _mocody_mongoDb: () => MocodyInitializerMongo;
   private readonly _mocody_dataKeyGenerator: () => string;
-  private readonly _mocody_schema: Joi.Schema;
+  private readonly _mocody_schema: ISchema;
   private readonly _mocody_tableFullName: string;
   private readonly _mocody_strictRequiredFields: string[];
   private readonly _mocody_featureEntityValue: string;
@@ -90,7 +90,7 @@ export class MongoDataOperation<T> extends RepoModel<T> implements RepoModel<T> 
 
     this._mocody_schema = Joi.object().keys({
       ...fullSchemaMapDef,
-      _id: Joi.string().required().min(5).max(512),
+      _id: Joi.string().required().min(4).max(512),
     });
   }
 
