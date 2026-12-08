@@ -22,6 +22,7 @@ type IOptions = {
   localSqliteDbConfig?: {
     fileName: string;
     folderFullPath: string;
+    isEnabled: boolean;
   };
   remoteConnectionConfig?: {
     /**
@@ -38,6 +39,7 @@ type IOptions = {
     port?: number;
     username?: string;
     password?: string;
+    isEnabled: boolean;
   };
   remoteProxyConnectionConfig?: {
     /**
@@ -47,6 +49,7 @@ type IOptions = {
      */
     connectionUrl: string;
     token?: string;
+    isEnabled: boolean;
   };
   syncConfig?: {
     isLiveSync?: boolean;
@@ -114,13 +117,14 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
     dbx?: PouchDB.Database<T>;
   }) {
     const db01 = dbx || (await this.pouch_getDbInstance());
-    await db01.createIndex({
+    const created0 = await db01.createIndex({
       index: {
         fields: fields,
         name: indexName,
         ddoc: `${indexName}_doc`,
       },
     });
+    return created0.result;
   }
 
   async getById({ nativeId }: { nativeId: string }) {
@@ -300,49 +304,60 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
     const isRemoteFirst = connType === "REMOTE_FIRST";
 
     const isProxyConnection = (() => {
-      const connUrl01 = remoteConnectionConfig?.connectionUrl;
-      const host = remoteConnectionConfig?.host;
-      if (connUrl01 || host) return false;
+      if (!remoteProxyConnectionConfig?.isEnabled) return false;
+      //
       const connectionUrl = remoteProxyConnectionConfig?.connectionUrl;
       const token01 = remoteProxyConnectionConfig?.token; // Fixed typo here
       return Boolean(connectionUrl && token01);
     })();
 
     const remoteConnectionUrl = (() => {
-      const connUrl01 = remoteConnectionConfig?.connectionUrl;
-      if (connUrl01) return connUrl01;
+      if (remoteConnectionConfig?.isEnabled) {
+        const connUrl01 = remoteConnectionConfig?.connectionUrl;
+        if (connUrl01) return connUrl01;
 
-      const db = remoteConnectionConfig?.databaseName;
-      const host = remoteConnectionConfig?.host;
-      const username = remoteConnectionConfig?.username;
-      const password = remoteConnectionConfig?.password;
-      const port = remoteConnectionConfig?.port;
+        const db = remoteConnectionConfig?.databaseName;
+        const host = remoteConnectionConfig?.host;
+        const username = remoteConnectionConfig?.username;
+        const password = remoteConnectionConfig?.password;
+        const port = remoteConnectionConfig?.port;
 
-      if (db && host && port) {
-        if (username && password) {
-          // http://username:password@localhost:5984/my_database
-          return `http://${username}:${password}@${host}:${port}/${db}`;
+        if (db && host && port) {
+          if (username && password) {
+            // http://username:password@localhost:5984/my_database
+            return `http://${username}:${password}@${host}:${port}/${db}`;
+          }
+          return `http://${host}:${port}/${db}`;
         }
-        return `http://${host}:${port}/${db}`;
+
+        return null;
       }
 
-      const connUrl02 = remoteProxyConnectionConfig?.connectionUrl;
-      if (connUrl02) return connUrl02;
-
+      if (remoteProxyConnectionConfig?.isEnabled) {
+        const connUrl02 = remoteProxyConnectionConfig?.connectionUrl;
+        if (connUrl02) return connUrl02;
+      }
       return null;
     })();
 
     const localSqliteDbFilePath = (() => {
+      if (!localSqliteDbConfig?.isEnabled) return null;
+
       const dbName01 = localSqliteDbConfig?.fileName;
       const folderFullPath01 = localSqliteDbConfig?.folderFullPath;
 
-      if (!folderFullPath01) return undefined;
-      if (!dbName01) return undefined;
+      if (!folderFullPath01) return null;
+      if (!dbName01) return null;
       //
       return path.join(folderFullPath01, dbName01);
     })();
 
     if (isLocalFirst) {
+      if (!localSqliteDbConfig?.isEnabled) {
+        this._pouchInstance = undefined;
+        throw new MocodyGenericError("localSqliteDbFilePath not enabled");
+      }
+
       if (!localSqliteDbFilePath) {
         this._pouchInstance = undefined;
         throw new MocodyGenericError("localSqliteDbFilePath not defined");
@@ -376,10 +391,23 @@ export class MocodyInitializerPouch<T extends IMocodyCoreEntityModel> {
 
       try {
         if (indexes?.length && !isProxyConnection) {
+          await UtilService.waitUntilMilliseconds(1000);
+
           for (const indexItem of indexes) {
-            // LoggingService.log({ remote_indexItem: indexItem });
-            await this.pouch_createIndex({ ...indexItem, dbx: this._pouchInstance });
+            const remote_indexItem_result = await this.pouch_createIndex({
+              fields: indexItem.fields,
+              indexName: indexItem.indexName,
+              dbx: this._pouchInstance,
+            });
+
+            LoggingService.log({
+              remote_indexItem: indexItem,
+              remote_indexItem_result,
+            });
           }
+          const remote_indexItemList = this._pouchInstance.getIndexes();
+          LoggingService.log({ remote_indexItemList });
+          LoggingService.logAsString({ remote_indexItemList });
         }
       } catch (error) {
         LoggingService.error(error);
