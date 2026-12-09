@@ -1,0 +1,23 @@
+https://www.sqlite.org/json1.html
+
+
+
+   const sql = [
+      //
+      `id TEXT PRIMARY KEY`,
+      `featureEntity TEXT NOT NULL`,
+      `dangerouslyExpireAt TEXT`,
+      `dangerouslyExpireAtTTL TEXT`,
+      `item TEXT NOT NULL CHECK (json_valid(item))`,
+    ].join(",\n");
+    this.tableName = "documents";
+    this.dbInstance.exec(`CREATE TABLE IF NOT EXISTS ${this.tableName} (${sql})`);
+
+CREATE TABLE IF NOT EXISTS documents (
+  id TEXT PRIMARY KEY
+  featureEntity TEXT NOT NULL
+  dangerouslyExpireAt TEXT
+  dangerouslyExpireAtTTL TEXT
+  item TEXT NOT NULL CHECK (json_valid(item))
+)
+
