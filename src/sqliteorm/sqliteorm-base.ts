@@ -60,6 +60,8 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       `ON ${this.tableName} (${fields.join(", \n")})`,
     ].join("\n");
 
+    LoggingService.logAsString({ "@createIndex": true, sql });
+
     await this.base_exec(sql);
 
     await UtilService.waitUntilMilliseconds(100);
@@ -89,6 +91,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       `ORDER BY name`,
     ].join(" \n");
 
+    LoggingService.logAsString({ "@getIndexes": true, sql });
     const result_details = this.dbInstance.prepare(sql).all(this.tableName);
 
     const results = result_details.map((item) => {
@@ -97,6 +100,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
         sql: item["sql"] as string,
       };
     });
+
     return await Promise.resolve(results);
   }
 
@@ -115,16 +119,19 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   async prepare_get({ sql, params }: { sql: string; params: IDbParams[] }) {
+    LoggingService.logAsString({ "@prepare_get": true, sql, params });
     const result = this.dbInstance.prepare(sql).get(...params);
     return await Promise.resolve(result);
   }
 
   async prepare_all({ sql, params }: { sql: string; params: IDbParams[] }) {
+    LoggingService.logAsString({ "@prepare_all": true, sql, params });
     const result = this.dbInstance.prepare(sql).all(...params);
     return await Promise.resolve(result);
   }
 
   async prepare_run({ sql, params }: { sql: string; params: IDbParams[] }) {
+    LoggingService.logAsString({ "@prepare_run": true, sql, params });
     const result = this.dbInstance.prepare(sql).run(...params);
     return await Promise.resolve(result);
   }
@@ -178,6 +185,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       fields,
       itemsPath: coreColumnsStatic.additional_items_content,
     });
+
     const sql = [
       //
       `SELECT ${fields01}`,
@@ -185,6 +193,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       `WHERE id = ?`,
     ].join(" ");
 
+    LoggingService.logAsString({ "@findOneById": true, sql, params: [dataId] });
     const result = await this.prepare_get({ sql, params: [dataId] });
 
     if (!result) return null;
@@ -193,21 +202,8 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   async getById({ dataId, fields }: { dataId: string; fields?: string[] }) {
-    const fields01 = this.prepareProjection({
-      fields,
-      itemsPath: coreColumnsStatic.additional_items_content,
-    });
-    const sql = [
-      //
-      `SELECT ${fields01}`,
-      `FROM "${this.tableName}"`,
-      `WHERE id = ?`,
-    ].join(" ");
-
-    const result = await this.prepare_get({ sql, params: [dataId] });
-
+    const result = await this.findOneById({ dataId, fields });
     if (!result) return null;
-
     return this.streadDataOutput(result);
   }
 
@@ -240,6 +236,8 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       params.push(dataId);
     }
 
+    LoggingService.logAsString({ "@update": true, sql, params });
+
     const result = await this.prepare_run({
       sql: sql.join(" "),
       params,
@@ -254,8 +252,8 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
   async getByIds({ dataIds, fields }: { dataIds: string[]; fields?: string[] }) {
     if (!dataIds?.length) return [];
-    const dataIds01 = Array.from(new Set(dataIds));
-    const placeholders = dataIds01.map(() => "?").join(", ");
+    const params = Array.from(new Set(dataIds));
+    const placeholders = params.map(() => "?").join(", ");
 
     const fields01 = this.prepareProjection({
       fields,
@@ -269,9 +267,11 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       `WHERE id IN (${placeholders})`,
     ].join(" ");
 
+    LoggingService.logAsString({ "@getByIds": true, sql, params });
+
     const rows = await this.prepare_all({
       sql,
-      params: dataIds01,
+      params,
     });
     return rows.map((k) => this.streadDataOutput(k));
   }
@@ -323,7 +323,14 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     }
 
     const sql = sql01.join("\n");
-    const rows = await this.prepare_all({ sql, params: queryOpt.params });
+    const params = queryOpt.params;
+
+    LoggingService.logAsString({ "@queryReady": true, sql: sql01.join(" "), params });
+
+    const rows = await this.prepare_all({
+      sql,
+      params,
+    });
     return rows.map((k) => this.streadDataOutput<Tl>(k));
   }
 
@@ -345,16 +352,18 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       `VALUES (?, ?, ?, ?, json(?))`,
     ].join("\n");
 
+    const params = [
+      //
+      dataId,
+      featureEntity,
+      dangerouslyExpireAt || null,
+      dangerouslyExpireAtTTL || null,
+      JSON.stringify(item),
+    ];
+
     const result = await this.prepare_run({
       sql,
-      params: [
-        //
-        dataId,
-        featureEntity,
-        dangerouslyExpireAt || null,
-        dangerouslyExpireAtTTL || null,
-        JSON.stringify(item),
-      ],
+      params,
     });
 
     LoggingService.logAsString({ result_create: result });

@@ -626,6 +626,12 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
       //
     }
 
+    const indexes = await this._mocody_sqliteOrmInstance().sqliteorm_getIndexes();
+    const indexCurrent = await this._mocody_sqliteOrmInstance().sqliteorm_getIndexByName({ indexName: paramOption.indexName });
+
+    LoggingService.logAsString({ indexes });
+    LoggingService.logAsString({ indexCurrent: indexCurrent || null });
+
     const dataResults = await this._mocody_sqliteOrmInstance().sqliteorm_find<TData>({
       queryOption: {
         selector: queryDefDataOrdered as any,

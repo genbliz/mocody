@@ -72,6 +72,11 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return await db01.getIndexes();
   }
 
+  async sqliteorm_getIndexByName({ indexName }: { indexName: string }) {
+    const db01 = await this.sqliteorm_getDbInstance();
+    return await db01.getIndexByName({ indexName });
+  }
+
   async sqliteorm_createIndex({ indexName, fields }: { indexName: string; fields: string[] }) {
     const db01 = await this.sqliteorm_getDbInstance();
     return await db01.createIndex({ fields, indexName });
@@ -116,6 +121,8 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   async sqliteorm_find<Tk = T>({ queryOption }: { queryOption: ISqliteOrmMangoQuery<Tk> }) {
+    LoggingService.logAsString({ "@sqliteorm_find": true, queryOption });
+
     const db01 = await this.sqliteorm_getDbInstance();
     const result01 = await db01.queryReady<Tk>(queryOption);
     return result01;
