@@ -13,7 +13,6 @@ export const coreColumnsStatic = {
 export function compileMangoToSqlite(mangoQuery: ISqliteOrmMangoQuery) {
   const params: ISqliteOrmSqlParam[] = [];
   const additionalItemsFieldName = coreColumnsStatic.additional_items_content;
-  const columnsArrayStatic = Object.values(coreColumnsStatic);
   const columns: Record<string, string> = { ...coreColumnsStatic };
 
   const quoteIdentifier = (value: string): string => `"${value.replace(/"/g, '""')}"`;

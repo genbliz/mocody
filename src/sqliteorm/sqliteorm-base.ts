@@ -33,11 +33,11 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   private createTable() {
     const sql = [
       //
-      `id TEXT PRIMARY KEY`,
-      `featureEntity TEXT NOT NULL`,
-      `dangerouslyExpireAt TEXT`,
-      `dangerouslyExpireAtTTL TEXT`,
-      `additional_items_content TEXT NOT NULL CHECK (json_valid(additional_items_content))`,
+      `${coreColumnsStatic.id} TEXT PRIMARY KEY`,
+      `${coreColumnsStatic.featureEntity} TEXT NOT NULL`,
+      `${coreColumnsStatic.dangerouslyExpireAt} TEXT`,
+      `${coreColumnsStatic.dangerouslyExpireAtTTL} TEXT`,
+      `${coreColumnsStatic.additional_items_content} TEXT NOT NULL CHECK (json_valid(${coreColumnsStatic.additional_items_content}))`,
     ].join(",\n");
     this.dbInstance.exec(`CREATE TABLE IF NOT EXISTS ${this.tableName} (${sql})`);
   }
@@ -444,11 +444,11 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const coreFields = [
       //
-      "id",
-      "featureEntity",
-      "dangerouslyExpireAt",
-      "dangerouslyExpireAtTTL",
-      "additional_items_content",
+      `${coreColumnsStatic.id}`,
+      `${coreColumnsStatic.featureEntity}`,
+      `${coreColumnsStatic.dangerouslyExpireAt}`,
+      `${coreColumnsStatic.dangerouslyExpireAtTTL}`,
+      `${coreColumnsStatic.additional_items_content}`,
     ];
 
     const sql = [
