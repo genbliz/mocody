@@ -1,3 +1,4 @@
+import { MocodyGenericError } from "../helpers/errors";
 import type { MangoQuery, MangoScalar, MangoSort, SqlParam } from "./sqliteorm-types";
 
 export const coreColumnsStatic = {
@@ -29,7 +30,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
       return value;
     }
 
-    throw new Error("Only scalar Mango values are supported");
+    throw new MocodyGenericError("Only scalar Mango values are supported");
   }
 
   function jsonPath(field: string): string {
@@ -39,7 +40,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
 
     const parts = path.split(".");
     if (!path || parts.some((part) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(part))) {
-      throw new Error(`Unsupported Mango field path: ${field}`);
+      throw new MocodyGenericError(`Unsupported Mango field path: ${field}`);
     }
 
     return `$.${path}`;
@@ -47,7 +48,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
 
   function expression(field: string): string {
     if (field === "_id") {
-      throw new Error('Use "id"; "_id" is not supported');
+      throw new MocodyGenericError('Use "id"; "_id" is not supported');
     }
 
     const column = columns[field];
@@ -74,7 +75,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
 
   function compileMembership(field: string, rawValues: unknown, negate: boolean): string {
     if (!Array.isArray(rawValues)) {
-      throw new Error(`${negate ? "$nin" : "$in"} expects an array`);
+      throw new MocodyGenericError(`${negate ? "$nin" : "$in"} expects an array`);
     }
 
     const values = rawValues.map(toScalar);
@@ -131,7 +132,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
   function compileContains(field: string, rawValue: unknown, negate: boolean): string {
     const value = toScalar(rawValue);
     if (value === null) {
-      throw new Error(`${negate ? "$notContains" : "$contains"} cannot use null`);
+      throw new MocodyGenericError(`${negate ? "$notContains" : "$contains"} cannot use null`);
     }
 
     const fieldExpression = expression(field);
@@ -165,7 +166,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
   function scopedJsonPath(field: string): string {
     const parts = field.split(".");
     if (!field || parts.some((part) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(part))) {
-      throw new Error(`Unsupported nested field path: ${field}`);
+      throw new MocodyGenericError(`Unsupported nested field path: ${field}`);
     }
     return `$.${field}`;
   }
@@ -174,7 +175,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
     const clauses = Object.entries(selector).map(([field, condition]) => {
       if (field === "$and" || field === "$or") {
         if (!Array.isArray(condition) || condition.length === 0 || !condition.every(isRecord)) {
-          throw new Error(`${field} expects a non-empty array of selectors`);
+          throw new MocodyGenericError(`${field} expects a non-empty array of selectors`);
         }
 
         const joiner = field === "$and" ? " AND " : " OR ";
@@ -182,7 +183,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
       }
 
       if (Array.isArray(condition)) {
-        throw new Error(`Array matching is not supported for "${field}"`);
+        throw new MocodyGenericError(`Array matching is not supported for "${field}"`);
       }
 
       const path = scopedJsonPath(field);
@@ -192,14 +193,14 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
       if (isRecord(condition)) {
         const entries = Object.entries(condition);
         if (entries.length === 0) {
-          throw new Error(`Empty nested condition for "${field}"`);
+          throw new MocodyGenericError(`Empty nested condition for "${field}"`);
         }
 
         return entries
           .map(([operator, rawValue]) => {
             if (operator === "$exists") {
               if (typeof rawValue !== "boolean") {
-                throw new Error("$exists expects a boolean");
+                throw new MocodyGenericError("$exists expects a boolean");
               }
               return `${scopedType} IS ${rawValue ? "NOT " : ""}NULL`;
             }
@@ -228,7 +229,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
                 return `${scopedExpression} <= ${addParam(value)}`;
 
               default:
-                throw new Error(`Unsupported nested selector operator: ${operator}`);
+                throw new MocodyGenericError(`Unsupported nested selector operator: ${operator}`);
             }
           })
           .join(" AND ");
@@ -248,7 +249,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
     if (isRecord(condition)) {
       const entries = Object.entries(condition);
       if (entries.length === 0) {
-        throw new Error(`Empty condition for field "${field}"`);
+        throw new MocodyGenericError(`Empty condition for field "${field}"`);
       }
 
       return entries
@@ -302,7 +303,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
 
             case "$exists": {
               if (typeof rawValue !== "boolean") {
-                throw new Error("$exists expects a boolean");
+                throw new MocodyGenericError("$exists expects a boolean");
               }
 
               if (isSqlColumn(field)) {
@@ -314,7 +315,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
 
             case "$beginsWith": {
               if (typeof rawValue !== "string") {
-                throw new Error("$beginsWith expects a string");
+                throw new MocodyGenericError("$beginsWith expects a string");
               }
 
               const textCheck = isSqlColumn(field)
@@ -333,7 +334,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
 
             case "$between": {
               if (!Array.isArray(rawValue) || rawValue.length !== 2) {
-                throw new Error("$between expects [lowerBound, upperBound]");
+                throw new MocodyGenericError("$between expects [lowerBound, upperBound]");
               }
 
               const [lower, upper] = rawValue.map(toScalar);
@@ -352,10 +353,10 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
 
             case "$nestedMatch": {
               if (!isRecord(rawValue)) {
-                throw new Error("$nestedMatch expects an object selector");
+                throw new MocodyGenericError("$nestedMatch expects an object selector");
               }
               if (isSqlColumn(field)) {
-                throw new Error("$nestedMatch requires a JSON object field");
+                throw new MocodyGenericError("$nestedMatch requires a JSON object field");
               }
 
               return `(
@@ -366,10 +367,10 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
 
             case "$elemMatch": {
               if (!isRecord(rawValue)) {
-                throw new Error("$elemMatch expects an object selector");
+                throw new MocodyGenericError("$elemMatch expects an object selector");
               }
               if (isSqlColumn(field)) {
-                throw new Error("$elemMatch requires a JSON array field");
+                throw new MocodyGenericError("$elemMatch requires a JSON array field");
               }
 
               const path = jsonPath(field);
@@ -385,14 +386,14 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
             }
 
             default:
-              throw new Error(`Unsupported Mango operator: ${operator}`);
+              throw new MocodyGenericError(`Unsupported Mango operator: ${operator}`);
           }
         })
         .join(" AND ");
     }
 
     if (Array.isArray(condition)) {
-      throw new Error(`Array matching is not supported for "${field}"`);
+      throw new MocodyGenericError(`Array matching is not supported for "${field}"`);
     }
 
     const value = toScalar(condition);
@@ -408,7 +409,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
     const clauses = Object.entries(selector).map(([field, condition]) => {
       if (field === "$and" || field === "$or") {
         if (!Array.isArray(condition) || condition.length === 0 || !condition.every(isRecord)) {
-          throw new Error(`${field} expects a non-empty array of selectors`);
+          throw new MocodyGenericError(`${field} expects a non-empty array of selectors`);
         }
 
         const joiner = field === "$and" ? " AND " : " OR ";
@@ -436,13 +437,13 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
         const entries = Object.entries(item);
 
         if (entries.length !== 1) {
-          throw new Error("Each sort object must contain exactly one field");
+          throw new MocodyGenericError("Each sort object must contain exactly one field");
         }
 
         const [sortField, sortDirection] = entries[0];
 
         if (sortDirection !== "asc" && sortDirection !== "desc") {
-          throw new Error(`Invalid sort direction for "${sortField}"`);
+          throw new MocodyGenericError(`Invalid sort direction for "${sortField}"`);
         }
 
         field = sortField;
@@ -465,7 +466,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
     if (!value) return undefined;
 
     if (!Number.isSafeInteger(value) || value < 0) {
-      throw new Error(`${name} must be a non-negative safe integer`);
+      throw new MocodyGenericError(`${name} must be a non-negative safe integer`);
     }
 
     return value;
@@ -474,7 +475,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
   const fields = mangoQuery.fields ?? columnsArrayStatic;
 
   if (fields.length === 0) {
-    throw new Error("fields must contain at least one field");
+    throw new MocodyGenericError("fields must contain at least one field");
   }
 
   const projection = fields.map((field) => {
