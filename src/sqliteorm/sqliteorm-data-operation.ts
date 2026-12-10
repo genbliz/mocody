@@ -77,10 +77,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
       this._mocody_entityFieldsKeySet.add(key as keyof T);
     });
 
-    this._mocody_schema = Joi.object().keys({
-      ...fullSchemaMapDef,
-      id: Joi.string().required().min(4).max(512),
-    });
+    this._mocody_schema = Joi.object().keys(fullSchemaMapDef);
   }
 
   private _mocody_generateDynamoTableKey() {
@@ -496,9 +493,10 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
           ...{ [index_SortKeyFieldName]: { $gte: sortKeyOnEmpty } },
         };
 
+    const localVariables = this._mocody_getLocalVariables();
+
     if (!enableRelationFetch) {
       /** This block avoids query data leak */
-      const localVariables = this._mocody_getLocalVariables();
 
       const hasFeatureEntity = [
         //
@@ -539,7 +537,17 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
       }
     });
 
-    const queryDefDataOrdered = { ...query01, ...query02, ...query03 };
+    const queryDefDataOrdered = {
+      ...query01,
+      ...query02,
+      ...query03,
+    };
+
+    if (!enableRelationFetch) {
+      if (!queryDefDataOrdered["featureEntity"]) {
+        queryDefDataOrdered["featureEntity"] = localVariables.featureEntityValue;
+      }
+    }
 
     const sort01: ISqliteOrmFieldSort[] = [];
 
@@ -622,10 +630,6 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
       }
     }
 
-    if (!queryDefDataOrdered["featureEntity"]) {
-      //
-    }
-
     const indexes = await this._mocody_sqliteOrmInstance().sqliteorm_getIndexes();
     const indexCurrent = await this._mocody_sqliteOrmInstance().sqliteorm_getIndexByName({ indexName: paramOption.indexName });
 
@@ -634,7 +638,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
 
     const dataResults = await this._mocody_sqliteOrmInstance().sqliteorm_find<TData>({
       queryOption: {
-        selector: queryDefDataOrdered as any,
+        selector: { ...queryDefDataOrdered } as any,
         fields: projection,
         useIndex: paramOption.indexName,
         sort: sort01?.length ? sort01 : undefined,
