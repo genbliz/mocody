@@ -1,4 +1,5 @@
 import { MocodyGenericError } from "../helpers/errors";
+import { LoggingService } from "../helpers/logging-service";
 import type { ISqliteOrmFieldSort, ISqliteOrmMangoQuery, ISqliteOrmMangoScalar, ISqliteOrmSqlParam } from "./sqliteorm-types";
 
 export const coreColumnsStatic = {
@@ -507,11 +508,13 @@ export function compileMangoToSqlite(mangoQuery: ISqliteOrmMangoQuery) {
     params.push(skip);
   }
 
-  return {
+  const queryData = {
     projection,
     orderBy,
     paginationSql,
     where,
     params,
   };
+  LoggingService.log({ queryData });
+  return queryData;
 }

@@ -159,6 +159,11 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     //   return null;
     // })();
 
+    if (!localSqliteDbConfig?.isEnabled) {
+      this._sqlInstance = undefined;
+      throw new MocodyGenericError("localSqliteDbConfig not enabled");
+    }
+
     const localSqliteDbFilePath = (() => {
       if (!localSqliteDbConfig?.isEnabled) return null;
 
@@ -182,7 +187,13 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
         throw new MocodyGenericError("localSqliteDbFilePath not enabled");
       }
 
-      this._sqlInstance = new SqliteOrm({ dbPath: localSqliteDbFilePath });
+      const dbPath = (() => {
+        if (localSqliteDbFilePath.endsWith(".db")) return localSqliteDbFilePath;
+        if (localSqliteDbFilePath.endsWith(".sqlite")) return localSqliteDbFilePath;
+        return `${localSqliteDbFilePath}.sqlite`;
+      })();
+
+      this._sqlInstance = new SqliteOrm({ dbPath });
 
       if (this._sqlInstance) {
         await this.applyIndexes({
