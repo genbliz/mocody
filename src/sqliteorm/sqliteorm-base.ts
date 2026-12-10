@@ -10,14 +10,14 @@ const columnsArrayStatic = Object.values(coreColumnsStatic);
 
 type IOptions = {
   dbPath: string;
-  // tableName?: "documents" | "documents_deleted";
+  tableName: "documents" | "documents_deleted";
 };
 
 type IDbParams = number | string | null;
 
 export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   readonly dbInstance: DatabaseSync;
-  readonly tableName: "documents";
+  readonly tableName: IOptions["tableName"];
   private readonly queriableCoreFields: string[] = columnsArrayStatic.filter((f) => {
     return f !== coreColumnsStatic.additional_items_content;
   });
@@ -26,7 +26,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
   constructor(opt: IOptions) {
     this.dbInstance = new DatabaseSync(opt.dbPath);
-    this.tableName = "documents";
+    this.tableName = opt.tableName;
     this.createTable();
   }
 
@@ -149,24 +149,24 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     return this.queriableCoreFields.includes(field);
   }
 
-  async base_exec(sql: string) {
+  private async base_exec(sql: string) {
     const result = this.dbInstance.exec(sql);
     return await Promise.resolve(result);
   }
 
-  async prepare_get({ sql, params }: { sql: string; params: IDbParams[] }) {
+  private async prepare_get({ sql, params }: { sql: string; params: IDbParams[] }) {
     LoggingService.logAsString({ "@prepare_get": true, sql, params });
     const result = this.dbInstance.prepare(sql).get(...params);
     return await Promise.resolve(result);
   }
 
-  async prepare_all({ sql, params }: { sql: string; params: IDbParams[] }) {
+  private async prepare_all({ sql, params }: { sql: string; params: IDbParams[] }) {
     LoggingService.logAsString({ "@prepare_all": true, sql, params });
     const result = this.dbInstance.prepare(sql).all(...params);
     return await Promise.resolve(result);
   }
 
-  async prepare_run({ sql, params }: { sql: string; params: IDbParams[] }) {
+  private async prepare_run({ sql, params }: { sql: string; params: IDbParams[] }) {
     LoggingService.logAsString({ "@prepare_run": true, sql, params });
     const result = this.dbInstance.prepare(sql).run(...params);
     return await Promise.resolve(result);
@@ -386,11 +386,6 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   async createDocument(dataInput: T) {
-    const sql = [
-      `INSERT INTO ${this.tableName} (id, featureEntity, dangerouslyExpireAt, dangerouslyExpireAtTTL, additional_items_content)`,
-      `VALUES (?, ?, ?, ?, json(?))`,
-    ].join("\n");
-
     const {
       //
       id,
@@ -400,10 +395,25 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       ...item
     } = dataInput;
 
+    const coreFields = [
+      //
+      "id",
+      "featureEntity",
+      "dangerouslyExpireAt",
+      "dangerouslyExpireAtTTL",
+      "additional_items_content",
+    ];
+
+    const sql = [
+      //
+      `INSERT INTO ${this.tableName} (${coreFields.join(", ")})`,
+      `VALUES (?, ?, ?, ?, json(?))`,
+    ].join(" \n");
+
     const params = [
       id,
       featureEntity,
-      dangerouslyExpireAt || null,
+      dangerouslyExpireAt?.toString() || null,
       dangerouslyExpireAtTTL?.toString() || null,
       JSON.stringify(item),
     ];
@@ -427,19 +437,6 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       params: [data01.id],
     });
     if (result.changes > 0) return data01;
-    throw new MocodyGenericError("Could not update");
+    throw new MocodyGenericError("Could not delete");
   }
 }
-
-// const db = new SqliteOrm({ dbPath: `my-dbone.sqlite` });
-// const dataId = Date.now().toString();
-
-// await db.createDocument({
-//   id: dataId,
-//   featureEntity: "people",
-//   additional_items_content: { email: `chris_${dataId}@example.com`, active: true },
-// });
-
-// const result01 = await db.getById(dataId);
-
-// console.log(result01);

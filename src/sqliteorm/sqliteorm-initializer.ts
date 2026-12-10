@@ -57,6 +57,7 @@ type IOptions = {
 export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   private _sqlInstance: SqliteOrm<T> | undefined;
   private readonly baseConfig: IOptions;
+  private readonly dbTableName: ConstructorParameters<typeof SqliteOrm>[number]["tableName"] = "documents";
 
   constructor(baseConfig: IOptions) {
     this.baseConfig = baseConfig;
@@ -154,7 +155,12 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   private async sqliteorm_getDbInstanceBase() {
     if (this._sqlInstance) return this._sqlInstance;
 
-    const { localSqliteDbConfig, remoteProxyConnectionConfig, indexes } = this.baseConfig;
+    const {
+      //
+      localSqliteDbConfig,
+      remoteProxyConnectionConfig,
+      indexes,
+    } = this.baseConfig;
 
     // const remoteConnectionUrl = (() => {
     //   if (remoteProxyConnectionConfig?.isEnabled) {
@@ -200,15 +206,16 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
         return `${localSqliteDbFilePath}.sqlite`;
       })();
 
-      this._sqlInstance = new SqliteOrm({ dbPath });
+      this._sqlInstance = new SqliteOrm({
+        dbPath,
+        tableName: this.dbTableName,
+      });
 
-      if (this._sqlInstance) {
-        await this.applyIndexes({
-          dbx: this._sqlInstance,
-          indexData: indexes,
-          domain: "@localSqliteDbFilePath",
-        });
-      }
+      await this.applyIndexes({
+        dbx: this._sqlInstance,
+        indexData: indexes,
+        domain: "@localSqliteDbFilePath",
+      });
     } else {
       throw new MocodyGenericError("Invalid connection type");
     }
