@@ -370,30 +370,26 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     return rows.map((k) => this.streadDataOutput<Tl>(k));
   }
 
-  async createDocument({
-    dataId,
-    featureEntity,
-    dangerouslyExpireAt,
-    dangerouslyExpireAtTTL,
-    item,
-  }: {
-    dataId: string;
-    featureEntity: string;
-    dangerouslyExpireAt?: string;
-    dangerouslyExpireAtTTL?: string;
-    item: Record<string, any>;
-  }) {
+  async createDocument(dataInput: T) {
     const sql = [
       `INSERT INTO ${this.tableName} (id, featureEntity, dangerouslyExpireAt, dangerouslyExpireAtTTL, additional_items_content)`,
       `VALUES (?, ?, ?, ?, json(?))`,
     ].join("\n");
 
-    const params = [
+    const {
       //
-      dataId,
+      id,
+      featureEntity,
+      dangerouslyExpireAt,
+      dangerouslyExpireAtTTL,
+      ...item
+    } = dataInput;
+
+    const params = [
+      id,
       featureEntity,
       dangerouslyExpireAt || null,
-      dangerouslyExpireAtTTL || null,
+      dangerouslyExpireAtTTL?.toString() || null,
       JSON.stringify(item),
     ];
 
@@ -404,7 +400,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     LoggingService.logAsString({ result_create: result });
 
-    const data01 = await this.getByIdStrict({ dataId });
+    const data01 = await this.getByIdStrict({ dataId: dataInput.id });
     return data01;
   }
 
