@@ -155,21 +155,43 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   private async prepare_get({ sql, params }: { sql: string; params: IDbParams[] }) {
-    LoggingService.logAsString({ "@prepare_get": true, sql, params });
+    LoggingService.logAsString({
+      "@prepare_get": true,
+      sql: this.flattenToSingleLine(sql),
+      params,
+    });
     const result = this.dbInstance.prepare(sql).get(...params);
     return await Promise.resolve(result);
   }
 
   private async prepare_all({ sql, params }: { sql: string; params: IDbParams[] }) {
-    LoggingService.logAsString({ "@prepare_all": true, sql, params });
+    LoggingService.logAsString({
+      "@prepare_all": true,
+      sql: this.flattenToSingleLine(sql),
+      params,
+    });
     const result = this.dbInstance.prepare(sql).all(...params);
     return await Promise.resolve(result);
   }
 
   private async prepare_run({ sql, params }: { sql: string; params: IDbParams[] }) {
-    LoggingService.logAsString({ "@prepare_run": true, sql, params });
+    LoggingService.logAsString({
+      "@prepare_run": true,
+      sql: this.flattenToSingleLine(sql),
+      params,
+    });
     const result = this.dbInstance.prepare(sql).run(...params);
     return await Promise.resolve(result);
+  }
+
+  private flattenToSingleLine(input: string): string {
+    return input
+      .replace(/(['"])\s*\+\s*\1/g, "")
+      .replace(/\\n\s*/g, " ")
+      .replace(/\s+/g, " ")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")")
+      .trim();
   }
 
   private toPlainObject<Tl = T>(obj: Record<string, any>) {
