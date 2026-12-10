@@ -43,16 +43,36 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   async createIndex({ indexName, fields }: { indexName: string; fields: string[] }) {
-    const indexFiels: string[] = [];
+    const checkIndex = await this.getIndexByName({ indexName });
+    if (checkIndex) return checkIndex;
+
+    const virtualQuery: string[] = [];
     const indexName01 = this.composeFullNameOfIndex({ indexName });
 
-    fields.forEach((field) => {
-      if (this.isFieldPartOfCore(field)) {
-        indexFiels.push(field);
-      } else {
-        indexFiels.push(`json_extract(${coreColumnsStatic.additional_items_content}, '$.${field}')`);
+    for (const field of fields) {
+      if (!this.isFieldPartOfCore(field)) {
+        const hasCol = await this.hasColumn({ field });
+        LoggingService.log({ hasCol });
+
+        if (!hasCol) {
+          const columnPath = `json_extract(${coreColumnsStatic.additional_items_content}, '$.${field}')`;
+
+          const sqlVirtual = [
+            //
+            `ALTER TABLE ${this.tableName}`,
+            `ADD COLUMN ${field} TEXT`,
+            `GENERATED ALWAYS AS (${columnPath}) VIRTUAL`,
+          ].join("\n");
+
+          virtualQuery.push(sqlVirtual);
+        }
       }
-    });
+    }
+
+    for (const query01 of virtualQuery) {
+      LoggingService.logAsString({ "@virtualQuery_CREATE": true, sql: query01 });
+      await this.base_exec(query01);
+    }
 
     const sql = [
       //
@@ -79,6 +99,22 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     const results = await this.getIndexes();
     const name01 = this.composeFullNameOfIndex({ indexName });
     return results.find((f) => f.name.toLowerCase() === name01.toLowerCase())?.name;
+  }
+
+  async getColumns() {
+    const columns = this.dbInstance.prepare(`PRAGMA table_xinfo('${this.tableName}')`).all();
+    const results = columns.map((item) => {
+      return {
+        name: item["name"] as string,
+        hidden: item["hidden"] as number,
+      };
+    });
+    return Promise.resolve(results);
+  }
+
+  async hasColumn({ field }: { field: string }) {
+    const columns = await this.getColumns();
+    return columns.some((f) => f.name.toLowerCase() === field.toLowerCase());
   }
 
   async getIndexes() {

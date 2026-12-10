@@ -79,7 +79,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
 
     this._mocody_schema = Joi.object().keys({
       ...fullSchemaMapDef,
-      _id: Joi.string().required().min(4).max(512),
+      id: Joi.string().required().min(4).max(512),
     });
   }
 
