@@ -50,6 +50,8 @@ type IOptions = {
     recordCreated?: (data: string) => Promise<void>;
     recordUpdated?: (data: string) => Promise<void>;
     recordDeleted?: (data: string) => Promise<void>;
+    recordFind?: (data: string) => Promise<void>;
+    recordFindOne?: (data: string) => Promise<void>;
   };
   indexes?: { indexName: string; fields: string[] }[];
 };
@@ -85,7 +87,16 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
   async sqliteorm_getById({ dataId }: { dataId: string }) {
     const db01 = await this.sqliteorm_getDbInstance();
-    return await db01.getById({ dataId: dataId });
+    const result = await db01.getById({ dataId: dataId });
+
+    if (typeof this.baseConfig.syncCallbackConfig?.recordFindOne === "function") {
+      try {
+        await this.baseConfig.syncCallbackConfig.recordFindOne(JSON.stringify(result));
+      } catch (error) {
+        //
+      }
+    }
+    return result;
   }
 
   async sqliteorm_getManyByIds({ dataIds, fields }: { dataIds: string[]; fields?: string[] | undefined }) {
@@ -125,8 +136,16 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     LoggingService.logAsString({ "@sqliteorm_find": true, queryOption });
 
     const db01 = await this.sqliteorm_getDbInstance();
-    const result01 = await db01.queryReady<Tk>(queryOption);
-    return result01;
+    const result = await db01.queryReady<Tk>(queryOption);
+
+    if (typeof this.baseConfig.syncCallbackConfig?.recordFind === "function") {
+      try {
+        await this.baseConfig.syncCallbackConfig.recordFind(JSON.stringify(result));
+      } catch (error) {
+        //
+      }
+    }
+    return result;
   }
 
   async sqliteorm_deleteById({ dataId }: { dataId: string }) {

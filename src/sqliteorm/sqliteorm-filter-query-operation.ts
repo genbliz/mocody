@@ -51,21 +51,13 @@ export function compileMangoToSqlite(mangoQuery: ISqliteOrmMangoQuery) {
     if (field === "_id") {
       throw new MocodyGenericError('Use "id"; "_id" is not supported');
     }
-
     const column = columns[field];
     if (column) return quoteIdentifier(column);
-
-    return `json_extract(
-      "${additionalItemsFieldName}",
-      '${jsonPath(field)}'
-    )`;
+    return `json_extract("${additionalItemsFieldName}", '${jsonPath(field)}')`;
   }
 
   function jsonTypeExpression(field: string): string {
-    return `json_type(
-      "${additionalItemsFieldName}",
-      '${jsonPath(field)}'
-    )`;
+    return `json_type("${additionalItemsFieldName}", '${jsonPath(field)}')`;
   }
 
   function addParam(value: ISqliteOrmMangoScalar): string {
@@ -80,6 +72,7 @@ export function compileMangoToSqlite(mangoQuery: ISqliteOrmMangoQuery) {
     }
 
     const values = rawValues.map(toScalar);
+
     if (values.length === 0) return negate ? "1" : "0";
 
     const fieldExpression = expression(field);
@@ -87,9 +80,7 @@ export function compileMangoToSqlite(mangoQuery: ISqliteOrmMangoQuery) {
     const nonNullValues = values.filter((value): value is Exclude<ISqliteOrmMangoScalar, null> => value !== null);
 
     const nonNullCondition = nonNullValues.length
-      ? `${fieldExpression} ${negate ? "NOT IN" : "IN"} (
-          ${nonNullValues.map(addParam).join(", ")}
-        )`
+      ? `${fieldExpression} ${negate ? "NOT IN" : "IN"} (${nonNullValues.map(addParam).join(", ")})`
       : negate
         ? "1"
         : "0";
@@ -118,8 +109,9 @@ export function compileMangoToSqlite(mangoQuery: ISqliteOrmMangoQuery) {
 
     if (hasNull) {
       return `(
-        ${typeExpression} IS NULL
-        OR (${typeExpression} <> 'null' AND ${nonNullCondition})
+      ${typeExpression} IS NULL
+      OR (${typeExpression} <> 'null'
+      AND ${nonNullCondition})
       )`;
     }
 
@@ -473,19 +465,19 @@ export function compileMangoToSqlite(mangoQuery: ISqliteOrmMangoQuery) {
     return value;
   }
 
-  const fields = mangoQuery.fields ?? columnsArrayStatic;
+  // const fields = mangoQuery.fields ?? columnsArrayStatic;
 
-  if (fields.length === 0) {
-    throw new MocodyGenericError("fields must contain at least one field");
-  }
+  // if (fields.length === 0) {
+  //   throw new MocodyGenericError("fields must contain at least one field");
+  // }
 
-  const projection = fields.map((field) => {
-    const outputName = field.startsWith(`${additionalItemsFieldName}.`)
-      ? field.slice(`${additionalItemsFieldName}.`.length)
-      : field;
+  // const projection = fields.map((field) => {
+  //   const outputName = field.startsWith(`${additionalItemsFieldName}.`)
+  //     ? field.slice(`${additionalItemsFieldName}.`.length)
+  //     : field;
 
-    return `${expression(field)} AS ${quoteIdentifier(outputName)}`;
-  });
+  //   return `${expression(field)} AS ${quoteIdentifier(outputName)}`;
+  // });
 
   const where = compileSelector(mangoQuery.selector ?? {});
   const orderBy = compileSort(mangoQuery.sort);
@@ -509,12 +501,13 @@ export function compileMangoToSqlite(mangoQuery: ISqliteOrmMangoQuery) {
   }
 
   const queryData = {
-    projection,
+    fields: mangoQuery.fields,
     orderBy,
     paginationSql,
     where,
     params,
   };
+
   LoggingService.log({ queryData });
   return queryData;
 }

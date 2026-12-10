@@ -210,11 +210,13 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     LoggingService.logAsString({ "@streadDataOutput": true, values01 });
 
     return this.toPlainObject<Tl>({
+      ...result01,
       ...values01,
       id: result01.id,
       featureEntity: result01.featureEntity,
       dangerouslyExpireAt: result01.dangerouslyExpireAt || undefined,
       dangerouslyExpireAtTTL: result01.dangerouslyExpireAtTTL || undefined,
+      additional_items_content: undefined,
     });
   }
 
@@ -235,6 +237,17 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       if (typeof item01 === "string") return JSON.parse(item01);
       return item01.toString();
     })();
+
+    if (!values01) {
+      return {
+        ...result,
+        id: result.id,
+        featureEntity: result.featureEntity,
+        dangerouslyExpireAt: result.dangerouslyExpireAt,
+        dangerouslyExpireAtTTL: result.dangerouslyExpireAtTTL,
+        additional_items_content: undefined,
+      };
+    }
 
     return {
       id: result.id,
@@ -346,7 +359,8 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       sql,
       params,
     });
-    return rows.map((k) => this.streadDataOutput(k));
+    const results = rows.map((k) => this.streadDataOutput(k));
+    return results;
   }
 
   async getByIds_Query<Tl = T>({ dataIds, fields }: { dataIds: string[]; fields?: string[] }) {
@@ -358,13 +372,15 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
   private prepareProjection({ fields, itemsPath }: { fields?: string[]; itemsPath: string }) {
     const projs: string[] = [];
+
     fields?.forEach((fieldName) => {
       if (this.queriableCoreFields.includes(fieldName)) {
         projs.push(fieldName);
       } else {
-        projs.push(`json_extract(${itemsPath}, '$.${fieldName}') AS ${fieldName}`);
+        projs.push(`json_extract("${itemsPath}", '$.${fieldName}') AS ${fieldName}`);
       }
     });
+
     if (projs?.length) {
       return projs.join(", ");
     }
@@ -380,9 +396,14 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       indexNameInclude = `INDEXED BY ${indexName01}`;
     }
 
+    const fields01 = this.prepareProjection({
+      fields: mangoQuery.fields,
+      itemsPath: coreColumnsStatic.additional_items_content,
+    });
+
     const sql01 = [
       //
-      `SELECT ${queryOpt.projection.join(", ")}`,
+      `SELECT ${fields01}`,
       `FROM ${this.tableName} ${indexNameInclude}`,
       `WHERE ${queryOpt.where}`,
     ];
@@ -404,7 +425,11 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       sql,
       params,
     });
-    return rows.map((k) => this.streadDataOutput<Tl>(k));
+
+    LoggingService.logAsString({ rows });
+    const results = rows.map((k) => this.streadDataOutput<Tl>(k));
+    LoggingService.logAsString({ results });
+    return results;
   }
 
   async createDocument(dataInput: T) {
