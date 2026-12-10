@@ -62,6 +62,18 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   private streadDataOutput<Tl = T>(result: Record<string, SQLOutputValue>) {
+    const result01 = this.streadDataOutputBase(result);
+
+    return this.toPlainObject<Tl>({
+      ...result01.additional_items_content,
+      id: result01.id,
+      featureEntity: result01.featureEntity,
+      dangerouslyExpireAt: result01.dangerouslyExpireAt,
+      dangerouslyExpireAtTTL: result01.dangerouslyExpireAtTTL,
+    });
+  }
+
+  private streadDataOutputBase<Tl = T>(result: Record<string, SQLOutputValue>) {
     const item01 = result[coreColumnsStatic.additional_items_content];
 
     const values01 = (() => {
@@ -72,13 +84,13 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const item02 = values01 ? JSON.parse(values01) : {};
 
-    return this.toPlainObject<Tl>({
-      ...item02,
+    return {
       id: result.id,
       featureEntity: result.featureEntity,
       dangerouslyExpireAt: result.dangerouslyExpireAt,
       dangerouslyExpireAtTTL: result.dangerouslyExpireAtTTL,
-    });
+      additional_items_content: item02,
+    };
   }
 
   async getByIdStrict(params: Parameters<typeof this.getById>[number]) {
@@ -87,6 +99,25 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       throw new MocodyGenericError("Record not found");
     }
     return result01;
+  }
+
+  async findOneById({ dataId, fields }: { dataId: string; fields?: string[] }) {
+    const fields01 = this.prepareProjection({
+      fields,
+      itemsPath: coreColumnsStatic.additional_items_content,
+    });
+    const sql = [
+      //
+      `SELECT ${fields01}`,
+      `FROM "${this.tableName}"`,
+      `WHERE id = ?`,
+    ].join(" ");
+
+    const result = await this.prepare_get({ sql, params: [dataId] });
+
+    if (!result) return null;
+
+    return this.streadDataOutputBase(result);
   }
 
   async getById({ dataId, fields }: { dataId: string; fields?: string[] }) {
@@ -111,8 +142,6 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   async update({ dataId, updateData }: { dataId: string; updateData: T }) {
     const params: IDbParams[] = [];
     const updateData02 = this.toPlainObject(updateData);
-
-    // const dataInDb = await this.getByIdStrict({ dataId });
 
     const sql = [`UPDATE "${this.tableName}"`];
 
@@ -261,7 +290,8 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       sql,
       params: [data01.id],
     });
-    return result.changes > 0;
+    if (result.changes > 0) return data01;
+    throw new MocodyGenericError("Could not update");
   }
 }
 

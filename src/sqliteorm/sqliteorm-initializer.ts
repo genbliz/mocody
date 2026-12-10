@@ -45,6 +45,11 @@ type IOptions = {
     filterSelector?: { [field: string]: { $eq: string } };
     isSyncFilterSelectorRequired: boolean;
   };
+  syncCallbackConfig?: {
+    recordCreated?: (data: string) => Promise<void>;
+    recordUpdated?: (data: string) => Promise<void>;
+    recordDeleted?: (data: string) => Promise<void>;
+  };
   indexes?: { indexName: string; fields: string[] }[];
 };
 
@@ -98,48 +103,73 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   //   return created0.result;
   // }
 
-  async pouch_getById({ dataId }: { dataId: string }) {
-    const db01 = await this.pouch_getDbInstance();
+  async sqliteorm_getById({ dataId }: { dataId: string }) {
+    const db01 = await this.sqliteorm_getDbInstance();
     return await db01.getById({ dataId: dataId });
   }
 
-  async pouch_getManyByIds({ dataIds, fields }: { dataIds: string[]; fields?: string[] | undefined }) {
-    const db01 = await this.pouch_getDbInstance();
+  async sqliteorm_getManyByIds({ dataIds, fields }: { dataIds: string[]; fields?: string[] | undefined }) {
+    const db01 = await this.sqliteorm_getDbInstance();
     const dataList = await db01.getByIds({ dataIds, fields });
     return dataList;
   }
 
-  async pouch_createDoc({ validatedData }: { validatedData: any }) {
-    const db01 = await this.pouch_getDbInstance();
-    return await db01.createDocument(validatedData);
+  async sqliteorm_create({ validatedData }: { validatedData: any }) {
+    const db01 = await this.sqliteorm_getDbInstance();
+    const result = await db01.createDocument(validatedData);
+    if (typeof this.baseConfig.syncCallbackConfig?.recordCreated === "function") {
+      try {
+        await this.baseConfig.syncCallbackConfig.recordCreated(JSON.stringify(result));
+      } catch (error) {
+        //
+      }
+    }
+    return result;
   }
 
-  async pouch_updateDoc({ dataId, validatedData }: { dataId: string; validatedData: any }) {
-    const db01 = await this.pouch_getDbInstance();
-    return await db01.update({ updateData: validatedData, dataId });
+  async sqliteorm_update({ dataId, validatedData }: { dataId: string; validatedData: any }) {
+    const db01 = await this.sqliteorm_getDbInstance();
+    const result = await db01.update({ updateData: validatedData, dataId });
+
+    if (typeof this.baseConfig.syncCallbackConfig?.recordUpdated === "function") {
+      try {
+        await this.baseConfig.syncCallbackConfig.recordUpdated(JSON.stringify(result));
+      } catch (error) {
+        //
+      }
+    }
+    return result;
   }
 
-  async findPartitionedDocs<Tk = T>({ queryOption }: { queryOption: MangoQuery<Tk> }) {
-    const db01 = await this.pouch_getDbInstance();
+  async sqliteorm_find<Tk = T>({ queryOption }: { queryOption: MangoQuery<Tk> }) {
+    const db01 = await this.sqliteorm_getDbInstance();
     const result01 = await db01.queryReady<Tk>(queryOption);
     return result01;
   }
 
   async pouch_deleteById({ dataId }: { dataId: string }) {
-    const db01 = await this.pouch_getDbInstance();
-    const doc = await this.pouch_getById({ dataId });
+    const db01 = await this.sqliteorm_getDbInstance();
+    const doc = await this.sqliteorm_getById({ dataId });
     if (!doc?.id) {
       throw new MocodyGenericError(`Record does not exists`);
     }
-    const response = await db01.deleteById(dataId);
-    return response;
+    const result = await db01.deleteById(dataId);
+
+    if (typeof this.baseConfig.syncCallbackConfig?.recordDeleted === "function") {
+      try {
+        await this.baseConfig.syncCallbackConfig.recordDeleted(JSON.stringify(result));
+      } catch (error) {
+        //
+      }
+    }
+    return result;
   }
 
-  async pouch_getDbInstance() {
-    return await concurrency(() => this.pouch_getDbInstanceBase());
+  async sqliteorm_getDbInstance() {
+    return await concurrency(() => this.sqliteorm_getDbInstanceBase());
   }
 
-  private async pouch_getDbInstanceBase() {
+  private async sqliteorm_getDbInstanceBase() {
     if (this._sqlInstance) return this._sqlInstance;
 
     const { localSqliteDbConfig, remoteProxyConnectionConfig } = this.baseConfig;
@@ -198,12 +228,17 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return Promise.resolve(this._sqlInstance);
   }
 
-  startPeriodicSync<T extends {} = {}>(
-    pullToLocalUrl: string,
-    pushToRemoteUrl: string,
-    proxyAuthToken: string,
-    options: PeriodicSyncOptions<T> = {},
-  ): PeriodicSyncController {
+  async startPeriodicSync<T extends {} = {}>({
+    pushToRemoteUrl,
+    proxyAuthToken,
+    syncCallback,
+    options = {},
+  }: {
+    pushToRemoteUrl: string;
+    proxyAuthToken: string;
+    syncCallback: (token: string, url: string) => Promise<string>;
+    options?: PeriodicSyncOptions<T>;
+  }): Promise<PeriodicSyncController> {
     const {
       normalInterval = 300_000,
       maxBackoff = 600_000,
@@ -226,18 +261,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       if (isStopped) return;
 
       try {
-        const headers = new Headers();
-
-        headers.set("Authorization", `Bearer ${proxyAuthToken}`);
-        headers.set("Content-Type", "application/json");
-        headers.set("Accept", "application/json");
-
-        activeSync = await fetch(pushToRemoteUrl, {
-          headers,
-          credentials: "omit",
-        });
-
-        const result = await activeSync.json();
+        const result = await syncCallback(proxyAuthToken, pushToRemoteUrl);
 
         currentBackoff = 0;
         onSuccess?.(result);
@@ -258,8 +282,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       timerId = setTimeout(runSync, delay);
     }
 
-    // Start immediately
-    void runSync();
+    await runSync();
 
     return {
       stop(): void {
@@ -273,6 +296,19 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
         }
       },
     };
+  }
+
+  async resolveSync(token: string, url: string) {
+    const headers = new Headers();
+    headers.set("Authorization", `Bearer ${token}`);
+    headers.set("Content-Type", "application/json");
+    headers.set("Accept", "application/json");
+    const activeSync = await fetch(url, {
+      headers,
+      credentials: "omit",
+    });
+    const result = await activeSync.json();
+    return result;
   }
 
   // async applyIndexes({ indexData, dbx, domain }: { indexData: IOptions["indexes"]; dbx: PouchDB.Database<T>; domain: string }) {

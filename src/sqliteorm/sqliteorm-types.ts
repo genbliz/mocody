@@ -24,7 +24,7 @@ export interface PeriodicSyncOptions<T extends {} = {}> {
   /** Optional PouchDB sync options (e.g., filter, batch_size) */
   syncOptions?: PouchDB.Replication.SyncOptions;
   /** Optional callback triggered on successful sync */
-  onSuccess?: (result: PouchDB.Replication.SyncResultComplete<T>) => void;
+  onSuccess?: (result: any) => void;
   /** Optional callback triggered on sync failure */
   onError?: (error: unknown, nextRetryMs: number) => void;
 }

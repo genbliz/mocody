@@ -200,7 +200,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
   async mocody_createOne({ data }: { data: T }): Promise<T> {
     const { validatedData } = await this._mocody_validateReady({ data });
 
-    const result = await this._mocody_pouchDbInstance().pouch_createDoc({
+    const result = await this._mocody_pouchDbInstance().sqliteorm_create({
       validatedData,
     });
 
@@ -261,7 +261,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
   }): Promise<T | null> {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ dataId });
 
-    const dataInDb = await this._mocody_pouchDbInstance().pouch_getById({ dataId });
+    const dataInDb = await this._mocody_pouchDbInstance().sqliteorm_getById({ dataId });
 
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
       return null;
@@ -284,7 +284,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
   }): Promise<T> {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ dataId });
 
-    const dataInDb = await this._mocody_pouchDbInstance().pouch_getById({
+    const dataInDb = await this._mocody_pouchDbInstance().sqliteorm_getById({
       dataId,
     });
 
@@ -311,7 +311,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
 
     this._mocody_checkValidateStrictRequiredFields(validatedData);
 
-    const result = await this._mocody_pouchDbInstance().pouch_updateDoc({
+    const result = await this._mocody_pouchDbInstance().sqliteorm_update({
       validatedData,
       dataId: dataInDb.id,
     });
@@ -377,7 +377,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
 
     const fieldKeys = this._mocody_getProjectionFields({ fields, excludeFields });
 
-    const dataMany = await this._mocody_pouchDbInstance().pouch_getManyByIds({
+    const dataMany = await this._mocody_pouchDbInstance().sqliteorm_getManyByIds({
       dataIds: uniqueIds,
       fields: fieldKeys as string[],
     });
@@ -658,7 +658,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
       //
     }
 
-    const dataResults = await this._mocody_pouchDbInstance().findPartitionedDocs<TData>({
+    const dataResults = await this._mocody_pouchDbInstance().sqliteorm_find<TData>({
       queryOption: {
         selector: queryDefDataOrdered as any,
         fields: projection,
@@ -687,7 +687,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     dataId: string;
     withCondition?: IMocodyFieldCondition<T> | undefined | null;
   }): Promise<T> {
-    const dataInDb = await this._mocody_pouchDbInstance().pouch_getById({ dataId });
+    const dataInDb = await this._mocody_pouchDbInstance().sqliteorm_getById({ dataId });
 
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
       throw this._mocody_createGenericError("Record does not exists");
