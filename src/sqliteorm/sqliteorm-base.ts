@@ -2,7 +2,7 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import type { IMocodyCoreEntityModel } from "../core/base-schema";
 import { MocodyGenericError } from "../helpers/errors";
 import { LoggingService } from "../helpers/logging-service";
-import { compileMangoToSqlite, coreColumnsStatic } from "./sqliteorm-helper";
+import { compileMangoToSqlite, coreColumnsStatic } from "./sqliteorm-filter-query-operation";
 import type { MangoQuery } from "./sqliteorm-types";
 
 const columnsArrayStatic = Object.values(coreColumnsStatic);
