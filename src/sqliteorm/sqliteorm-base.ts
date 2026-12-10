@@ -179,32 +179,47 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   private streadDataOutput<Tl = T>(result: Record<string, SQLOutputValue>) {
     const result01 = this.streadDataOutputBase(result);
 
+    const values01 = (() => {
+      if (!result01?.additional_items_content) return {};
+      if (typeof result01.additional_items_content === "object") return result01.additional_items_content;
+      return {};
+    })();
+
+    LoggingService.logAsString({ "@streadDataOutput": true, values01 });
+
     return this.toPlainObject<Tl>({
-      ...result01.additional_items_content,
+      ...values01,
       id: result01.id,
       featureEntity: result01.featureEntity,
-      dangerouslyExpireAt: result01.dangerouslyExpireAt,
-      dangerouslyExpireAtTTL: result01.dangerouslyExpireAtTTL,
+      dangerouslyExpireAt: result01.dangerouslyExpireAt || undefined,
+      dangerouslyExpireAtTTL: result01.dangerouslyExpireAtTTL || undefined,
     });
   }
 
-  private streadDataOutputBase<Tl = T>(result: Record<string, SQLOutputValue>) {
+  private streadDataOutputBase(result: Record<string, SQLOutputValue>) {
+    LoggingService.logAsString({ result_RAW: result });
+
     const item01 = result[coreColumnsStatic.additional_items_content];
+
+    LoggingService.logAsString({
+      additional_items_content_TYPE: typeof item01,
+      additional_items_content_RAW: item01,
+    });
 
     const values01 = (() => {
       if (!item01) return null;
-      if (Buffer.isBuffer(item01)) return item01.toString();
+      if (Buffer.isBuffer(item01)) return JSON.parse(item01.toString());
+      if (typeof item01 === "object") return JSON.parse(JSON.stringify(item01));
+      if (typeof item01 === "string") return JSON.parse(item01);
       return item01.toString();
     })();
-
-    const item02 = values01 ? JSON.parse(values01) : {};
 
     return {
       id: result.id,
       featureEntity: result.featureEntity,
       dangerouslyExpireAt: result.dangerouslyExpireAt,
       dangerouslyExpireAtTTL: result.dangerouslyExpireAtTTL,
-      additional_items_content: item02,
+      additional_items_content: values01,
     };
   }
 
