@@ -19,6 +19,7 @@ import type {
   IMocodyTransactionPrepare,
 } from "../type";
 import type { MocodyInitializerSqliteOrm } from "./sqliteorm-initializer";
+import type { ISqliteOrmFieldSort } from "./sqliteorm-types";
 
 interface IOptions<T extends IMocodyCoreEntityModel> {
   schemaDef: ISchemaMap;
@@ -31,13 +32,13 @@ interface IOptions<T extends IMocodyCoreEntityModel> {
   fieldAliases?: IMocodyFieldAliases<T> | undefined | null;
 }
 
-export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoModel<T> implements RepoModel<T> {
+export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends RepoModel<T> implements RepoModel<T> {
   private readonly _mocody_partitionKeyFieldName: keyof Pick<T, "id"> = "id";
   private readonly _mocody_sortKeyFieldName: keyof Pick<T, "featureEntity"> = "featureEntity";
   //
   private readonly _mocody_operationNotSuccessful = "Operation Not Successful";
   private readonly _mocody_entityFieldsKeySet: Set<keyof T>;
-  private readonly _mocody_pouchDb: () => MocodyInitializerSqliteOrm<T>;
+  private readonly _mocody_sqliteOrm: () => MocodyInitializerSqliteOrm<T>;
   private readonly _mocody_dataKeyGenerator: () => string;
   private readonly _mocody_schema: ISchema;
   // private readonly _mocody_tableFullName: string;
@@ -58,7 +59,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     fieldAliases,
   }: IOptions<T>) {
     super();
-    this._mocody_pouchDb = sqliteOrmDbInitializer;
+    this._mocody_sqliteOrm = sqliteOrmDbInitializer;
     this._mocody_dataKeyGenerator = dataKeyGenerator;
     // this._mocody_tableFullName = baseTableName;
     this._mocody_featureEntityValue = featureEntityValue;
@@ -82,25 +83,12 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     });
   }
 
-  // mocody_tableManager() {
-  //   if (!this._mocody_tableManager) {
-  //     this._mocody_tableManager = new PouchManageTable<T>({
-  //       pouchDb: () => this._mocody_pouchDb(),
-  //       secondaryIndexOptions: this._mocody_secondaryIndexOptions,
-  //       tableFullName: this._mocody_tableFullName,
-  //       partitionKeyFieldName: this._mocody_partitionKeyFieldName,
-  //       sortKeyFieldName: this._mocody_sortKeyFieldName,
-  //     });
-  //   }
-  //   return this._mocody_tableManager;
-  // }
-
   private _mocody_generateDynamoTableKey() {
     return this._mocody_dataKeyGenerator();
   }
 
-  private _mocody_pouchDbInstance() {
-    return this._mocody_pouchDb();
+  private _mocody_sqliteOrmInstance() {
+    return this._mocody_sqliteOrm();
   }
 
   private _mocody_getLocalVariables() {
@@ -200,7 +188,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
   async mocody_createOne({ data }: { data: T }): Promise<T> {
     const { validatedData } = await this._mocody_validateReady({ data });
 
-    const result = await this._mocody_pouchDbInstance().sqliteorm_create({
+    const result = await this._mocody_sqliteOrmInstance().sqliteorm_create({
       validatedData,
     });
 
@@ -261,7 +249,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
   }): Promise<T | null> {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ dataId });
 
-    const dataInDb = await this._mocody_pouchDbInstance().sqliteorm_getById({ dataId });
+    const dataInDb = await this._mocody_sqliteOrmInstance().sqliteorm_getById({ dataId });
 
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
       return null;
@@ -284,7 +272,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
   }): Promise<T> {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ dataId });
 
-    const dataInDb = await this._mocody_pouchDbInstance().sqliteorm_getById({
+    const dataInDb = await this._mocody_sqliteOrmInstance().sqliteorm_getById({
       dataId,
     });
 
@@ -311,7 +299,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
 
     this._mocody_checkValidateStrictRequiredFields(validatedData);
 
-    const result = await this._mocody_pouchDbInstance().sqliteorm_update({
+    const result = await this._mocody_sqliteOrmInstance().sqliteorm_update({
       validatedData,
       dataId: dataInDb.id,
     });
@@ -326,13 +314,13 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     transactPrepareInfo: IMocodyTransactionPrepare<T>[];
   }): Promise<IMocodyPreparedTransaction[]> {
     await Promise.resolve();
-    throw new Error("Pouch:PrepareTransaction not implemented.");
+    throw new Error("SqliteOrm:PrepareTransaction not implemented.");
   }
 
   /** Not implemented */
   async mocody_executeTransaction({ transactInfo }: { transactInfo: IMocodyPreparedTransaction[] }): Promise<void> {
     await Promise.resolve();
-    throw new Error("Pouch:ExecuteTransaction not implemented.");
+    throw new Error("SqliteOrm:ExecuteTransaction not implemented.");
   }
 
   async mocody_getManyByIds({
@@ -377,7 +365,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
 
     const fieldKeys = this._mocody_getProjectionFields({ fields, excludeFields });
 
-    const dataMany = await this._mocody_pouchDbInstance().sqliteorm_getManyByIds({
+    const dataMany = await this._mocody_sqliteOrmInstance().sqliteorm_getManyByIds({
       dataIds: uniqueIds,
       fields: fieldKeys as string[],
     });
@@ -553,7 +541,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
 
     const queryDefDataOrdered = { ...query01, ...query02, ...query03 };
 
-    const sort01: Array<{ [propName: string]: "asc" | "desc" }> = [];
+    const sort01: ISqliteOrmFieldSort[] = [];
 
     if (paramOption.sort === "desc") {
       sort01.push({ [index_PartitionKeyFieldName]: "desc" });
@@ -634,35 +622,15 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
       }
     }
 
-    if (sort01?.length) {
-      // In PouchDB, every field in sort must also exist in selector.
-      // If you sort by a field without filtering on it, PouchDB ignores your index and throws this error
-
-      const queryFields: Record<string, string> = {};
-
-      Object.keys(queryDefDataOrdered).forEach((f) => {
-        if (f) {
-          queryFields[f] = f;
-        }
-      });
-
-      sort01.forEach((f) => {
-        const key01 = Object.keys(f)[0];
-        if (key01 && !queryFields[key01]) {
-          queryDefDataOrdered[key01] = { $gte: sortKeyOnEmpty };
-        }
-      });
-    }
-
     if (!queryDefDataOrdered["featureEntity"]) {
       //
     }
 
-    const dataResults = await this._mocody_pouchDbInstance().sqliteorm_find<TData>({
+    const dataResults = await this._mocody_sqliteOrmInstance().sqliteorm_find<TData>({
       queryOption: {
         selector: queryDefDataOrdered as any,
         fields: projection,
-        // use_index: paramOption.indexName,
+        useIndex: paramOption.indexName,
         sort: sort01?.length ? sort01 : undefined,
         limit: moreFindOption.limit,
         skip: moreFindOption.skip,
@@ -687,7 +655,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     dataId: string;
     withCondition?: IMocodyFieldCondition<T> | undefined | null;
   }): Promise<T> {
-    const dataInDb = await this._mocody_pouchDbInstance().sqliteorm_getById({ dataId });
+    const dataInDb = await this._mocody_sqliteOrmInstance().sqliteorm_getById({ dataId });
 
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
       throw this._mocody_createGenericError("Record does not exists");
@@ -698,7 +666,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
       throw this._mocody_createGenericError("Record with conditions does not exists for deletion");
     }
 
-    const ok = await this._mocody_pouchDbInstance().pouch_deleteById({
+    const ok = await this._mocody_sqliteOrmInstance().sqliteorm_deleteById({
       dataId: dataInDb.id,
     });
 

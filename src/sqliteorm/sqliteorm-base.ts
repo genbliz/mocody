@@ -2,8 +2,9 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import type { IMocodyCoreEntityModel } from "../core/base-schema";
 import { MocodyGenericError } from "../helpers/errors";
 import { LoggingService } from "../helpers/logging-service";
+import { UtilService } from "../helpers/util-service";
 import { compileMangoToSqlite, coreColumnsStatic } from "./sqliteorm-filter-query-operation";
-import type { MangoQuery } from "./sqliteorm-types";
+import type { ISqliteOrmMangoQuery } from "./sqliteorm-types";
 
 const columnsArrayStatic = Object.values(coreColumnsStatic);
 
@@ -25,6 +26,11 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
   constructor(opt: IOptions) {
     this.dbInstance = new DatabaseSync(opt.dbPath);
+    this.tableName = "documents";
+    this.createTable();
+  }
+
+  private createTable() {
     const sql = [
       //
       `id TEXT PRIMARY KEY`,
@@ -33,8 +39,74 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       `dangerouslyExpireAtTTL TEXT`,
       `additional_items_content TEXT NOT NULL CHECK (json_valid(additional_items_content))`,
     ].join(",\n");
-    this.tableName = "documents";
     this.dbInstance.exec(`CREATE TABLE IF NOT EXISTS ${this.tableName} (${sql})`);
+  }
+
+  async createIndex({ indexName, fields }: { indexName: string; fields: string[] }) {
+    const indexFiels: string[] = [];
+    const indexName01 = this.composeFullNameOfIndex({ indexName });
+
+    fields.forEach((field) => {
+      if (this.isFieldPartOfCore(field)) {
+        indexFiels.push(field);
+      } else {
+        indexFiels.push(`json_extract(${coreColumnsStatic.additional_items_content}, '$.${field}')`);
+      }
+    });
+
+    const sql = [
+      //
+      `CREATE INDEX IF NOT EXISTS ${indexName01}`,
+      `ON ${this.tableName} (${fields.join(", \n")})`,
+    ].join("\n");
+
+    await this.base_exec(sql);
+
+    await UtilService.waitUntilMilliseconds(100);
+
+    return this.getIndexByName({ indexName });
+  }
+
+  private composeFullNameOfIndex({ indexName }: { indexName: string }) {
+    const prefix01 = `idx_${this.tableName}`;
+    if (indexName.startsWith(prefix01)) return indexName;
+    return [prefix01, indexName].join("__");
+  }
+
+  async getIndexByName({ indexName }: { indexName: string }) {
+    const results = await this.getIndexes();
+    const name01 = this.composeFullNameOfIndex({ indexName });
+    return results.find((f) => f.name.toLowerCase() === name01.toLowerCase())?.name;
+  }
+
+  async getIndexes() {
+    const sql = [
+      //
+      `SELECT name, sql`,
+      `FROM sqlite_schema`,
+      `WHERE type = 'index'`,
+      `AND tbl_name = ?`,
+      `ORDER BY name`,
+    ].join(" \n");
+
+    const result_details = this.dbInstance.prepare(sql).all(this.tableName);
+
+    const results = result_details.map((item) => {
+      return {
+        name: item["name"] as string,
+        sql: item["sql"] as string,
+      };
+    });
+    return await Promise.resolve(results);
+  }
+
+  async deleteIndex({ indexName }: { indexName: string }) {
+    const indexName01 = this.composeFullNameOfIndex({ indexName });
+    await this.base_exec(`DROP INDEX IF EXISTS $${indexName01}`);
+  }
+
+  private isFieldPartOfCore(field: string) {
+    return this.queriableCoreFields.includes(field);
   }
 
   async base_exec(sql: string) {
@@ -226,18 +298,26 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     return this.coreFields.join(", ");
   }
 
-  async queryReady<Tl = T>(mangoQuery: MangoQuery<Tl>) {
+  async queryReady<Tl = T>(mangoQuery: ISqliteOrmMangoQuery<Tl>) {
     const queryOpt = compileMangoToSqlite(mangoQuery);
+    let indexNameInclude = "";
+
+    if (mangoQuery?.useIndex) {
+      const indexName01 = this.composeFullNameOfIndex({ indexName: mangoQuery.useIndex });
+      indexNameInclude = `INDEXED BY ${indexName01}`;
+    }
+
     const sql01 = [
       //
       `SELECT ${queryOpt.projection.join(", ")}`,
-      `FROM "${this.tableName}"`,
+      `FROM ${this.tableName} ${indexNameInclude}`,
       `WHERE ${queryOpt.where}`,
     ];
 
     if (queryOpt.orderBy) {
       sql01.push(queryOpt.orderBy);
     }
+
     if (queryOpt.paginationSql) {
       sql01.push(queryOpt.paginationSql);
     }

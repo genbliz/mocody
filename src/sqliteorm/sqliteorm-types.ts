@@ -1,18 +1,18 @@
 import type { IMocodyQueryDefinition } from "../type";
 
-export type MangoScalar = string | number | boolean | null;
-// export type MangoOperators<T = any> = IMocodyQueryConditionParams<T>;
-export type MangoSort = string | Record<string, "asc" | "desc">;
+export type ISqliteOrmMangoScalar = string | number | boolean | null;
+export type ISqliteOrmFieldSort = Record<string, "asc" | "desc">;
 
-export interface MangoQuery<T = any> {
+export interface ISqliteOrmMangoQuery<T = any> {
   selector?: IMocodyQueryDefinition<T>;
   fields?: string[];
-  sort?: MangoSort[];
+  sort?: ISqliteOrmFieldSort[];
+  useIndex?: string;
   limit?: number;
   skip?: number;
 }
 
-export type SqlParam = string | number | null;
+export type ISqliteOrmSqlParam = string | number | null;
 
 export interface PeriodicSyncOptions<T extends {} = {}> {
   /** Time in ms between successful syncs (default: 5 minutes) */

@@ -1,5 +1,5 @@
 import { MocodyGenericError } from "../helpers/errors";
-import type { MangoQuery, MangoScalar, MangoSort, SqlParam } from "./sqliteorm-types";
+import type { ISqliteOrmFieldSort, ISqliteOrmMangoQuery, ISqliteOrmMangoScalar, ISqliteOrmSqlParam } from "./sqliteorm-types";
 
 export const coreColumnsStatic = {
   id: "id",
@@ -9,8 +9,8 @@ export const coreColumnsStatic = {
   additional_items_content: "additional_items_content",
 } as const;
 
-export function compileMangoToSqlite(mangoQuery: MangoQuery) {
-  const params: SqlParam[] = [];
+export function compileMangoToSqlite(mangoQuery: ISqliteOrmMangoQuery) {
+  const params: ISqliteOrmSqlParam[] = [];
   const additionalItemsFieldName = coreColumnsStatic.additional_items_content;
   const columnsArrayStatic = Object.values(coreColumnsStatic);
   const columns: Record<string, string> = { ...coreColumnsStatic };
@@ -25,7 +25,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
     return field !== additionalItemsFieldName && Object.prototype.hasOwnProperty.call(columns, field);
   }
 
-  function toScalar(value: unknown): MangoScalar {
+  function toScalar(value: unknown): ISqliteOrmMangoScalar {
     if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
       return value;
     }
@@ -67,7 +67,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
     )`;
   }
 
-  function addParam(value: MangoScalar): string {
+  function addParam(value: ISqliteOrmMangoScalar): string {
     // node:sqlite binds booleans as SQLite integers.
     params.push(typeof value === "boolean" ? Number(value) : value);
     return "?";
@@ -83,7 +83,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
 
     const fieldExpression = expression(field);
     const hasNull = values.includes(null);
-    const nonNullValues = values.filter((value): value is Exclude<MangoScalar, null> => value !== null);
+    const nonNullValues = values.filter((value): value is Exclude<ISqliteOrmMangoScalar, null> => value !== null);
 
     const nonNullCondition = nonNullValues.length
       ? `${fieldExpression} ${negate ? "NOT IN" : "IN"} (
@@ -422,7 +422,7 @@ export function compileMangoToSqlite(mangoQuery: MangoQuery) {
     return clauses.length ? clauses.join(" AND ") : "1";
   }
 
-  function compileSort(sort: MangoSort[] | undefined): string {
+  function compileSort(sort: ISqliteOrmFieldSort[] | undefined): string {
     const terms: string[] = [];
     const sortedFields = new Set<string>();
 

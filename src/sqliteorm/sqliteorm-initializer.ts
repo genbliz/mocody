@@ -2,8 +2,9 @@ import path from "node:path";
 import throat from "throat";
 import type { IMocodyCoreEntityModel } from "../core/base-schema";
 import { MocodyGenericError } from "../helpers/errors";
+import { LoggingService } from "../helpers/logging-service";
 import { SqliteOrm } from "./sqliteorm-base";
-import type { MangoQuery, PeriodicSyncController, PeriodicSyncOptions } from "./sqliteorm-types";
+import type { ISqliteOrmMangoQuery, PeriodicSyncController, PeriodicSyncOptions } from "./sqliteorm-types";
 
 const concurrency = throat(1);
 
@@ -61,47 +62,20 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     this.baseConfig = baseConfig;
   }
 
-  // async deleteIndex({ ddoc, name }: { ddoc: string; name: string }) {
-  //   return await this.pouch_deleteIndex({ ddoc, name });
-  // }
+  async sqliteorm_deleteIndex({ indexName }: { indexName: string }) {
+    const db01 = await this.sqliteorm_getDbInstance();
+    return await db01.deleteIndex({ indexName });
+  }
 
-  // private async pouch_deleteIndex({ ddoc, name }: { ddoc: string; name: string }) {
-  //   const db01 = await this.pouch_getDbInstance();
-  //   return await db01.deleteIndex({ ddoc, name });
-  // }
+  async sqliteorm_getIndexes() {
+    const db01 = await this.sqliteorm_getDbInstance();
+    return await db01.getIndexes();
+  }
 
-  // async getIndexes() {
-  //   return await this.pouch_getIndexes();
-  // }
-
-  // private async pouch_getIndexes() {
-  //   const db01 = await this.pouch_getDbInstance();
-  //   return await db01.getIndexes();
-  // }
-
-  // async createIndex({ indexName, fields }: { indexName: string; fields: string[] }) {
-  //   return await this.pouch_createIndex({ indexName, fields });
-  // }
-
-  // private async pouch_createIndex({
-  //   indexName,
-  //   fields,
-  //   dbx,
-  // }: {
-  //   indexName: string;
-  //   fields: string[];
-  //   dbx?: PouchDB.Database<T>;
-  // }) {
-  //   const db01 = dbx || (await this.pouch_getDbInstance());
-  //   const created0 = await db01.createIndex({
-  //     index: {
-  //       fields: fields,
-  //       name: indexName,
-  //       ddoc: `${indexName}_doc`,
-  //     },
-  //   });
-  //   return created0.result;
-  // }
+  async sqliteorm_createIndex({ indexName, fields }: { indexName: string; fields: string[] }) {
+    const db01 = await this.sqliteorm_getDbInstance();
+    return await db01.createIndex({ fields, indexName });
+  }
 
   async sqliteorm_getById({ dataId }: { dataId: string }) {
     const db01 = await this.sqliteorm_getDbInstance();
@@ -141,18 +115,19 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return result;
   }
 
-  async sqliteorm_find<Tk = T>({ queryOption }: { queryOption: MangoQuery<Tk> }) {
+  async sqliteorm_find<Tk = T>({ queryOption }: { queryOption: ISqliteOrmMangoQuery<Tk> }) {
     const db01 = await this.sqliteorm_getDbInstance();
     const result01 = await db01.queryReady<Tk>(queryOption);
     return result01;
   }
 
-  async pouch_deleteById({ dataId }: { dataId: string }) {
+  async sqliteorm_deleteById({ dataId }: { dataId: string }) {
     const db01 = await this.sqliteorm_getDbInstance();
     const doc = await this.sqliteorm_getById({ dataId });
     if (!doc?.id) {
       throw new MocodyGenericError(`Record does not exists`);
     }
+
     const result = await db01.deleteById(dataId);
 
     if (typeof this.baseConfig.syncCallbackConfig?.recordDeleted === "function") {
@@ -172,17 +147,17 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   private async sqliteorm_getDbInstanceBase() {
     if (this._sqlInstance) return this._sqlInstance;
 
-    const { localSqliteDbConfig, remoteProxyConnectionConfig } = this.baseConfig;
+    const { localSqliteDbConfig, remoteProxyConnectionConfig, indexes } = this.baseConfig;
 
-    const remoteConnectionUrl = (() => {
-      if (remoteProxyConnectionConfig?.isEnabled) {
-        const connUrl02 = remoteProxyConnectionConfig?.connectionUrl;
-        if (connUrl02) return connUrl02;
-        this._sqlInstance = undefined;
-        throw new MocodyGenericError("remoteProxyConnectionConfig.connectionUrl not defined");
-      }
-      return null;
-    })();
+    // const remoteConnectionUrl = (() => {
+    //   if (remoteProxyConnectionConfig?.isEnabled) {
+    //     const connUrl02 = remoteProxyConnectionConfig?.connectionUrl;
+    //     if (connUrl02) return connUrl02;
+    //     this._sqlInstance = undefined;
+    //     throw new MocodyGenericError("remoteProxyConnectionConfig.connectionUrl not defined");
+    //   }
+    //   return null;
+    // })();
 
     const localSqliteDbFilePath = (() => {
       if (!localSqliteDbConfig?.isEnabled) return null;
@@ -210,11 +185,11 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       this._sqlInstance = new SqliteOrm({ dbPath: localSqliteDbFilePath });
 
       if (this._sqlInstance) {
-        // await this.applyIndexes({
-        //   dbx: this._pouchInstance,
-        //   indexData: indexes,
-        //   domain: "@localSqliteDbFilePath",
-        // });
+        await this.applyIndexes({
+          dbx: this._sqlInstance,
+          indexData: indexes,
+          domain: "@localSqliteDbFilePath",
+        });
       }
     } else {
       throw new MocodyGenericError("Invalid connection type");
@@ -311,27 +286,26 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return result;
   }
 
-  // async applyIndexes({ indexData, dbx, domain }: { indexData: IOptions["indexes"]; dbx: PouchDB.Database<T>; domain: string }) {
-  //   if (indexData?.length && dbx) {
-  //     for (const indexItem of indexData) {
-  //       try {
-  //         const indexItem_result = await this.pouch_createIndex({
-  //           fields: indexItem.fields,
-  //           indexName: indexItem.indexName,
-  //           dbx,
-  //         });
-  //         LoggingService.log({
-  //           indexItem,
-  //           domain,
-  //           indexItem_result,
-  //         });
-  //       } catch (error) {
-  //         LoggingService.error(error);
-  //       }
-  //     }
-  //     const indexItemList = await dbx.getIndexes();
-  //     LoggingService.log({ domain, indexItemList });
-  //     LoggingService.logAsString({ domain, indexItemList });
-  //   }
-  // }
+  private async applyIndexes({ indexData, dbx, domain }: { indexData: IOptions["indexes"]; dbx: SqliteOrm<T>; domain: string }) {
+    if (indexData?.length && dbx) {
+      for (const indexItem of indexData) {
+        try {
+          const indexItem_result = await dbx.createIndex({
+            fields: indexItem.fields,
+            indexName: indexItem.indexName,
+          });
+          LoggingService.log({
+            indexItem,
+            domain,
+            indexItem_result,
+          });
+        } catch (error) {
+          LoggingService.error(error);
+        }
+      }
+      const indexItemList = await dbx.getIndexes();
+      LoggingService.log({ domain, indexItemList });
+      LoggingService.logAsString({ domain, indexItemList });
+    }
+  }
 }
