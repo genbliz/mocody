@@ -479,9 +479,9 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
 
     const index_PartitionKeyFieldName = secondaryIndex.partitionKeyFieldName as string;
     const index_SortKeyFieldName = secondaryIndex.sortKeyFieldName as string;
-    const sortKeyIsNumber = secondaryIndex.dataTypes.sortKeyDataType === "N";
+    // const sortKeyIsNumber = secondaryIndex.dataTypes.sortKeyDataType === "N";
 
-    const sortKeyOnEmpty = sortKeyIsNumber ? -999999999999999 : "0";
+    // const sortKeyOnEmpty = sortKeyIsNumber ? -999999999999999 : "0";
 
     const partitionSortKeyQuery = paramOption.sortKeyQuery
       ? {
@@ -490,7 +490,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
         }
       : {
           ...{ [index_PartitionKeyFieldName]: paramOption.partitionKeyValue },
-          ...{ [index_SortKeyFieldName]: { $gte: sortKeyOnEmpty } },
+          // ...{ [index_SortKeyFieldName]: { $gte: sortKeyOnEmpty } },
         };
 
     const localVariables = this._mocody_getLocalVariables();
