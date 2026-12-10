@@ -7,12 +7,12 @@ export const coreColumnsStatic = {
   featureEntity: "featureEntity",
   dangerouslyExpireAt: "dangerouslyExpireAt",
   dangerouslyExpireAtTTL: "dangerouslyExpireAtTTL",
-  additional_items_content: "additional_items_content",
+  tbl_additional_items_content: "tbl_additional_items_content",
 } as const;
 
 export function compileMangoToSqlite(mangoQuery: ISqliteOrmMangoQuery) {
   const params: ISqliteOrmSqlParam[] = [];
-  const additionalItemsFieldName = coreColumnsStatic.additional_items_content;
+  const additionalItemsFieldName = coreColumnsStatic.tbl_additional_items_content;
   const columns: Record<string, string> = { ...coreColumnsStatic };
 
   const quoteIdentifier = (value: string): string => `"${value.replace(/"/g, '""')}"`;

@@ -19,7 +19,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   readonly dbInstance: DatabaseSync;
   readonly tableName: IOptions["tableName"];
   private readonly queriableCoreFields: string[] = columnsArrayStatic.filter((f) => {
-    return f !== coreColumnsStatic.additional_items_content;
+    return f !== coreColumnsStatic.tbl_additional_items_content;
   });
 
   private readonly coreFields = [...columnsArrayStatic];
@@ -37,7 +37,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       `${coreColumnsStatic.featureEntity} TEXT NOT NULL`,
       `${coreColumnsStatic.dangerouslyExpireAt} TEXT`,
       `${coreColumnsStatic.dangerouslyExpireAtTTL} TEXT`,
-      `${coreColumnsStatic.additional_items_content} TEXT NOT NULL CHECK (json_valid(${coreColumnsStatic.additional_items_content}))`,
+      `${coreColumnsStatic.tbl_additional_items_content} TEXT NOT NULL CHECK (json_valid(${coreColumnsStatic.tbl_additional_items_content}))`,
     ].join(",\n");
     this.dbInstance.exec(`CREATE TABLE IF NOT EXISTS ${this.tableName} (${sql})`);
   }
@@ -55,7 +55,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
         LoggingService.log({ hasCol });
 
         if (!hasCol) {
-          const columnPath = `json_extract(${coreColumnsStatic.additional_items_content}, '$.${field}')`;
+          const columnPath = `json_extract(${coreColumnsStatic.tbl_additional_items_content}, '$.${field}')`;
 
           const sqlVirtual = [
             //
@@ -202,8 +202,8 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     const result01 = this.streadDataOutputBase(result);
 
     const values01 = (() => {
-      if (!result01?.additional_items_content) return {};
-      if (typeof result01.additional_items_content === "object") return result01.additional_items_content;
+      if (!result01?.tbl_additional_items_content) return {};
+      if (typeof result01.tbl_additional_items_content === "object") return result01.tbl_additional_items_content;
       return {};
     })();
 
@@ -216,19 +216,14 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       featureEntity: result01.featureEntity,
       dangerouslyExpireAt: result01.dangerouslyExpireAt || undefined,
       dangerouslyExpireAtTTL: result01.dangerouslyExpireAtTTL || undefined,
-      additional_items_content: undefined,
+      [coreColumnsStatic.tbl_additional_items_content]: undefined,
     });
   }
 
   private streadDataOutputBase(result: Record<string, SQLOutputValue>) {
     LoggingService.logAsString({ result_RAW: result });
 
-    const item01 = result[coreColumnsStatic.additional_items_content];
-
-    LoggingService.logAsString({
-      additional_items_content_TYPE: typeof item01,
-      additional_items_content_RAW: item01,
-    });
+    const item01 = result[coreColumnsStatic.tbl_additional_items_content];
 
     const values01 = (() => {
       if (!item01) return null;
@@ -245,7 +240,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
         featureEntity: result.featureEntity,
         dangerouslyExpireAt: result.dangerouslyExpireAt,
         dangerouslyExpireAtTTL: result.dangerouslyExpireAtTTL,
-        additional_items_content: undefined,
+        [coreColumnsStatic.tbl_additional_items_content]: undefined,
       };
     }
 
@@ -254,7 +249,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       featureEntity: result.featureEntity,
       dangerouslyExpireAt: result.dangerouslyExpireAt,
       dangerouslyExpireAtTTL: result.dangerouslyExpireAtTTL,
-      additional_items_content: values01,
+      [coreColumnsStatic.tbl_additional_items_content]: values01,
     };
   }
 
@@ -269,7 +264,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   async findOneById({ dataId, fields }: { dataId: string; fields?: string[] }) {
     const fields01 = this.prepareProjection({
       fields,
-      itemsPath: coreColumnsStatic.additional_items_content,
+      itemsPath: coreColumnsStatic.tbl_additional_items_content,
     });
 
     const sql = [
@@ -303,17 +298,17 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       const updateData01 = this.toPlainObject(updateData);
       delete updateData01.dangerouslyExpireAt;
       delete updateData01.dangerouslyExpireAtTTL;
-      sql.push(`SET additional_items_content = json(?)`);
+      sql.push(`SET ${coreColumnsStatic.tbl_additional_items_content} = json(?)`);
       params.push(JSON.stringify(updateData01));
     }
 
     if (updateData02.dangerouslyExpireAtTTL) {
-      sql.push(`, dangerouslyExpireAtTTL = ?`);
+      sql.push(`, ${coreColumnsStatic.dangerouslyExpireAtTTL} = ?`);
       params.push(updateData02.dangerouslyExpireAtTTL.toString());
     }
 
     if (updateData02.dangerouslyExpireAt) {
-      sql.push(`, dangerouslyExpireAt = ?`);
+      sql.push(`, ${coreColumnsStatic.dangerouslyExpireAt} = ?`);
       params.push(updateData02.dangerouslyExpireAt.toString());
     }
 
@@ -343,7 +338,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const fields01 = this.prepareProjection({
       fields,
-      itemsPath: coreColumnsStatic.additional_items_content,
+      itemsPath: coreColumnsStatic.tbl_additional_items_content,
     });
 
     const sql = [
@@ -398,7 +393,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const fields01 = this.prepareProjection({
       fields: mangoQuery.fields,
-      itemsPath: coreColumnsStatic.additional_items_content,
+      itemsPath: coreColumnsStatic.tbl_additional_items_content,
     });
 
     const sql01 = [
@@ -448,7 +443,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       `${coreColumnsStatic.featureEntity}`,
       `${coreColumnsStatic.dangerouslyExpireAt}`,
       `${coreColumnsStatic.dangerouslyExpireAtTTL}`,
-      `${coreColumnsStatic.additional_items_content}`,
+      `${coreColumnsStatic.tbl_additional_items_content}`,
     ];
 
     const sql = [
