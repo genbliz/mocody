@@ -1,7 +1,9 @@
-import { MocodyUtil } from "./../helpers/mocody-utils";
-import { SettingDefaults } from "./../helpers/constants";
-import { UtilService } from "./../helpers/util-service";
-import { LoggingService } from "./../helpers/logging-service";
+import Joi from "joi";
+import type { IMocodyCoreEntityModel } from "../core/base-schema";
+import { coreSchemaDefinition } from "../core/base-schema";
+import { getJoiValidationErrors, type ISchema, type ISchemaMap } from "../helpers/base-joi-helper";
+import { MocodyErrorUtilsService, MocodyGenericError } from "../helpers/errors";
+import { RepoModel } from "../model";
 import type {
   IMocodyFieldAliases,
   IMocodyFieldCondition,
@@ -12,14 +14,12 @@ import type {
   IMocodyQueryIndexOptionsNoPaging,
   IMocodyTransactionPrepare,
 } from "../type";
-import { RepoModel } from "../model";
-import Joi from "joi";
-import type { MocodyInitializerCouch } from "./couch-initializer";
-import type { IMocodyCoreEntityModel } from "../core/base-schema";
-import { coreSchemaDefinition } from "../core/base-schema";
-import { MocodyErrorUtilsService, MocodyGenericError } from "../helpers/errors";
-import { getJoiValidationErrors, type ISchema, type ISchemaMap } from "../helpers/base-joi-helper";
+import { SettingDefaults } from "./../helpers/constants";
+import { LoggingService } from "./../helpers/logging-service";
+import { MocodyUtil } from "./../helpers/mocody-utils";
+import { UtilService } from "./../helpers/util-service";
 import { CouchFilterQueryOperation } from "./couch-filter-query-operation";
+import type { MocodyInitializerCouch } from "./couch-initializer";
 import { CouchManageTable } from "./couch-manage-table";
 
 interface IOptions<T> {
@@ -147,7 +147,7 @@ export class CouchDataOperation<T> extends RepoModel<T> implements RepoModel<T> 
   }): TData {
     const returnData = {} as any;
     if (dataObj && typeof dataObj === "object" && this._mocody_entityFieldsKeySet.size > 0) {
-      Object.entries({ ...dataObj }).forEach(([key, value]) => {
+      Object.entries(dataObj).forEach(([key, value]) => {
         if (this._mocody_entityFieldsKeySet.has(key as keyof T)) {
           if (excludeFields?.length) {
             if (!excludeFields.includes(key)) {

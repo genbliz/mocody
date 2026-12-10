@@ -1,24 +1,11 @@
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
+import type { IMocodyCoreEntityModel } from "../core/base-schema";
+import { MocodyGenericError } from "../helpers/errors";
 import { LoggingService } from "../helpers/logging-service";
+import { compileMangoToSqlite, coreColumnsStatic } from "./sqliteorm-helper";
+import type { MangoQuery } from "./sqliteorm-types";
 
-//   id: string;
-// featureEntity: string;
-// dangerouslyExpireAt?: string;
-// /**
-//  * @internal
-//  *  Do not set the value */
-// dangerouslyExpireAtTTL?: string | number | Date;
-
-/*
-const stmt = db.prepare(`
-  SELECT id, body
-  FROM documents
-  WHERE json_extract(body, '$.createdAt') >= ?
-    AND json_extract(body, '$.createdAt') < ?
-    AND json_extract(body, '$.age') < ?
-`);
-const rows = stmt.all('2026-10-01', '2026-10-31', 28);
-*/
+const columnsArrayStatic = Object.values(coreColumnsStatic);
 
 type IOptions = {
   dbPath: string;
@@ -27,11 +14,14 @@ type IOptions = {
 
 type IDbParams = number | string | null;
 
-export class SqliteOrm {
+export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   readonly dbInstance: DatabaseSync;
-  readonly tableName: "documents" | "documents_deleted";
-  private readonly queriableCoreFields = ["id", "featureEntity", "dangerouslyExpireAt", "dangerouslyExpireAtTTL"];
-  private readonly coreFields = [...this.queriableCoreFields, "item"];
+  readonly tableName: "documents";
+  private readonly queriableCoreFields: string[] = columnsArrayStatic.filter((f) => {
+    return f !== coreColumnsStatic.additional_items_content;
+  });
+
+  private readonly coreFields = [...columnsArrayStatic];
 
   constructor(opt: IOptions) {
     this.dbInstance = new DatabaseSync(opt.dbPath);
@@ -41,7 +31,7 @@ export class SqliteOrm {
       `featureEntity TEXT NOT NULL`,
       `dangerouslyExpireAt TEXT`,
       `dangerouslyExpireAtTTL TEXT`,
-      `item TEXT NOT NULL CHECK (json_valid(item))`,
+      `additional_items_content TEXT NOT NULL CHECK (json_valid(additional_items_content))`,
     ].join(",\n");
     this.tableName = "documents";
     this.dbInstance.exec(`CREATE TABLE IF NOT EXISTS ${this.tableName} (${sql})`);
@@ -67,37 +57,132 @@ export class SqliteOrm {
     return await Promise.resolve(result);
   }
 
-  toPlainObject(obj: Record<string, any>) {
-    return JSON.parse(JSON.stringify(obj));
+  private toPlainObject<Tl = T>(obj: Record<string, any>) {
+    return JSON.parse(JSON.stringify(obj)) as Tl;
   }
 
-  async getById(id: string, fields?: string[]) {
-    const fields01 = this.prepareProjection({ fields, itemsPath: "item" });
-    const sql = [
-      //
-      `SELECT ${fields01}`,
-      `FROM ${this.tableName}`,
-      `WHERE id = ?`,
-    ].join(" ");
+  private streadDataOutput<Tl = T>(result: Record<string, SQLOutputValue>) {
+    const item01 = result[coreColumnsStatic.additional_items_content];
 
-    const result = await this.prepare_get({ sql, params: [id] });
+    const values01 = (() => {
+      if (!item01) return null;
+      if (Buffer.isBuffer(item01)) return item01.toString();
+      return item01.toString();
+    })();
 
-    if (!result) return null;
+    const item02 = values01 ? JSON.parse(values01) : {};
 
-    const item01 = result.item;
-
-    const values = item01 ? (Buffer.isBuffer(item01) ? item01.toString() : item01)?.toString() : null;
-
-    return this.toPlainObject({
+    return this.toPlainObject<Tl>({
+      ...item02,
       id: result.id,
       featureEntity: result.featureEntity,
       dangerouslyExpireAt: result.dangerouslyExpireAt,
       dangerouslyExpireAtTTL: result.dangerouslyExpireAtTTL,
-      item: values ? JSON.parse(values) : null,
     });
   }
 
-  prepareProjection({ fields, itemsPath }: { fields?: string[]; itemsPath: string }) {
+  async getByIdStrict(params: Parameters<typeof this.getById>[number]) {
+    const result01 = await this.getById(params);
+    if (!result01) {
+      throw new MocodyGenericError("Record not found");
+    }
+    return result01;
+  }
+
+  async getById({ dataId, fields }: { dataId: string; fields?: string[] }) {
+    const fields01 = this.prepareProjection({
+      fields,
+      itemsPath: coreColumnsStatic.additional_items_content,
+    });
+    const sql = [
+      //
+      `SELECT ${fields01}`,
+      `FROM "${this.tableName}"`,
+      `WHERE id = ?`,
+    ].join(" ");
+
+    const result = await this.prepare_get({ sql, params: [dataId] });
+
+    if (!result) return null;
+
+    return this.streadDataOutput(result);
+  }
+
+  async update({ dataId, updateData }: { dataId: string; updateData: T }) {
+    const params: IDbParams[] = [];
+    const updateData02 = this.toPlainObject(updateData);
+
+    // const dataInDb = await this.getByIdStrict({ dataId });
+
+    const sql = [`UPDATE "${this.tableName}"`];
+
+    {
+      const updateData01 = this.toPlainObject(updateData);
+      delete updateData01.dangerouslyExpireAt;
+      delete updateData01.dangerouslyExpireAtTTL;
+      sql.push(`SET additional_items_content = json(?)`);
+      params.push(JSON.stringify(updateData01));
+    }
+
+    if (updateData02.dangerouslyExpireAtTTL) {
+      sql.push(`, dangerouslyExpireAtTTL = ?`);
+      params.push(updateData02.dangerouslyExpireAtTTL.toString());
+    }
+
+    if (updateData02.dangerouslyExpireAt) {
+      sql.push(`, dangerouslyExpireAt = ?`);
+      params.push(updateData02.dangerouslyExpireAt.toString());
+    }
+
+    {
+      sql.push(`WHERE id = ?`);
+      params.push(dataId);
+    }
+
+    const result = await this.prepare_run({
+      sql: sql.join(" "),
+      params,
+    });
+
+    if (result.changes > 0) {
+      return await this.getByIdStrict({ dataId });
+    }
+
+    throw new MocodyGenericError("Could not update");
+  }
+
+  async getByIds({ dataIds, fields }: { dataIds: string[]; fields?: string[] }) {
+    if (!dataIds?.length) return [];
+    const dataIds01 = Array.from(new Set(dataIds));
+    const placeholders = dataIds01.map(() => "?").join(", ");
+
+    const fields01 = this.prepareProjection({
+      fields,
+      itemsPath: coreColumnsStatic.additional_items_content,
+    });
+
+    const sql = [
+      //
+      `SELECT ${fields01}`,
+      `FROM "${this.tableName}"`,
+      `WHERE id IN (${placeholders})`,
+    ].join(" ");
+
+    const rows = await this.prepare_all({
+      sql,
+      params: dataIds01,
+    });
+    return rows.map((k) => this.streadDataOutput(k));
+  }
+
+  async getByIds_Query<Tl = T>({ dataIds, fields }: { dataIds: string[]; fields?: string[] }) {
+    return this.queryReady<Tl>({
+      selector: { id: { $in: dataIds } } as any,
+      fields,
+    });
+  }
+
+  private prepareProjection({ fields, itemsPath }: { fields?: string[]; itemsPath: string }) {
     const projs: string[] = [];
     fields?.forEach((fieldName) => {
       if (this.queriableCoreFields.includes(fieldName)) {
@@ -112,81 +197,83 @@ export class SqliteOrm {
     return this.coreFields.join(", ");
   }
 
-  async query(id: string, fields: string[]) {
-    const fields01 = this.prepareProjection({ fields, itemsPath: "item" });
-    const sql = [
+  async queryReady<Tl = T>(mangoQuery: MangoQuery<Tl>) {
+    const queryOpt = compileMangoToSqlite(mangoQuery);
+    const sql01 = [
       //
-      `SELECT ${fields01}`,
-      `FROM ${this.tableName}`,
-      `WHERE json_extract(item, '$.createdAt') >= ?`,
-    ].join(" ");
+      `SELECT ${queryOpt.projection.join(", ")}`,
+      `FROM "${this.tableName}"`,
+      `WHERE ${queryOpt.where}`,
+    ];
 
-    const result = await this.prepare_get({ sql, params: [id] });
+    if (queryOpt.orderBy) {
+      sql01.push(queryOpt.orderBy);
+    }
+    if (queryOpt.paginationSql) {
+      sql01.push(queryOpt.paginationSql);
+    }
 
-    if (!result) return null;
-
-    const item01 = result.item;
-
-    const values = item01 ? (Buffer.isBuffer(item01) ? item01.toString() : item01)?.toString() : null;
-
-    return this.toPlainObject({
-      id: result.id,
-      featureEntity: result.featureEntity,
-      dangerouslyExpireAt: result.dangerouslyExpireAt,
-      dangerouslyExpireAtTTL: result.dangerouslyExpireAtTTL,
-      item: values ? JSON.parse(values) : null,
-    });
-  }
-
-  async syncNow(data: any) {
-    await Promise.resolve();
+    const sql = sql01.join("\n");
+    const rows = await this.prepare_all({ sql, params: queryOpt.params });
+    return rows.map((k) => this.streadDataOutput<Tl>(k));
   }
 
   async createDocument({
-    id,
+    dataId,
     featureEntity,
     dangerouslyExpireAt,
     dangerouslyExpireAtTTL,
     item,
   }: {
-    id: string;
+    dataId: string;
     featureEntity: string;
     dangerouslyExpireAt?: string;
     dangerouslyExpireAtTTL?: string;
     item: Record<string, any>;
   }) {
     const sql = [
-      `INSERT INTO ${this.tableName} (id, featureEntity, dangerouslyExpireAt, dangerouslyExpireAtTTL, item)`,
+      `INSERT INTO ${this.tableName} (id, featureEntity, dangerouslyExpireAt, dangerouslyExpireAtTTL, additional_items_content)`,
       `VALUES (?, ?, ?, ?, json(?))`,
     ].join("\n");
 
     const result = await this.prepare_run({
       sql,
-      params: [id, featureEntity, dangerouslyExpireAt || null, dangerouslyExpireAtTTL || null, JSON.stringify(item)],
+      params: [
+        //
+        dataId,
+        featureEntity,
+        dangerouslyExpireAt || null,
+        dangerouslyExpireAtTTL || null,
+        JSON.stringify(item),
+      ],
     });
+
     LoggingService.logAsString({ result_create: result });
 
-    const data01 = await this.getById(id);
-    await this.syncNow(data01);
+    const data01 = await this.getByIdStrict({ dataId });
     return data01;
   }
 
-  async deleteById(id: string) {
-    const sql = `DELETE FROM ${this.tableName} WHERE id = ?`;
-    const result = await this.prepare_run({ sql, params: [id] });
+  async deleteById(dataId: string) {
+    const data01 = await this.getByIdStrict({ dataId });
+    const sql = `DELETE FROM "${this.tableName}" WHERE id = ?`;
+    const result = await this.prepare_run({
+      sql,
+      params: [data01.id],
+    });
     return result.changes > 0;
   }
 }
 
-const db = new SqliteOrm({ dbPath: `my-dbone.sqlite` });
-const dataId = Date.now().toString();
+// const db = new SqliteOrm({ dbPath: `my-dbone.sqlite` });
+// const dataId = Date.now().toString();
 
-await db.createDocument({
-  id: dataId,
-  featureEntity: "people",
-  item: { email: `chris_${dataId}@example.com`, active: true },
-});
+// await db.createDocument({
+//   id: dataId,
+//   featureEntity: "people",
+//   additional_items_content: { email: `chris_${dataId}@example.com`, active: true },
+// });
 
-const result01 = await db.getById(dataId);
+// const result01 = await db.getById(dataId);
 
-console.log(result01);
+// console.log(result01);

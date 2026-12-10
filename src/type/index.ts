@@ -124,9 +124,7 @@ interface IMocodyDeleteTransactionPrepare<T> {
 }
 
 export type IMocodyTransactionPrepare<T> =
-  | IMocodyCreateTransactionPrepare<T>
-  | IMocodyUpdateTransactionPrepare<T>
-  | IMocodyDeleteTransactionPrepare<T>;
+  IMocodyCreateTransactionPrepare<T> | IMocodyUpdateTransactionPrepare<T> | IMocodyDeleteTransactionPrepare<T>;
 
 interface IMocodyPreparedCreateTransaction {
   kind: "create";
@@ -151,8 +149,6 @@ interface IMocodyPreparedDeleteTransaction {
 }
 
 export type IMocodyPreparedTransaction =
-  | IMocodyPreparedCreateTransaction
-  | IMocodyPreparedUpdateTransaction
-  | IMocodyPreparedDeleteTransaction;
+  IMocodyPreparedCreateTransaction | IMocodyPreparedUpdateTransaction | IMocodyPreparedDeleteTransaction;
 
 export type IMocodyFieldAliases<T> = { source: keyof T; dest: keyof T }[];

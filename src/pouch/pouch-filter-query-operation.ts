@@ -326,7 +326,7 @@ export class PouchFilterQueryOperation {
     return _queryConditions;
   }
 
-  processQueryFilter({ queryDefs }: { queryDefs: IMocodyQueryDefinition<any>["query"] }) {
+  processQueryFilter({ queryDefs }: { queryDefs: IMocodyQueryDefinition<any> }) {
     let queryMainConditions: IQueryConditions[] = [];
     let queryAndConditions: IQueryConditions[] = [];
     let queryOrConditions: IQueryConditions[] = [];

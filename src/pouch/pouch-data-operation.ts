@@ -624,6 +624,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     });
 
     const queryDefDataOrdered = { ...query01, ...query02, ...query03 };
+
     const sort01: Array<{ [propName: string]: "asc" | "desc" }> = [];
 
     if (paramOption.sort === "desc") {
