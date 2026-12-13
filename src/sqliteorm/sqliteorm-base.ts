@@ -45,13 +45,22 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   async cleanUpDb() {
-    this.dbInstance.exec("PRAGMA wal_checkpoint(TRUNCATE);");
-    await UtilService.waitUntilMilliseconds(1000);
+    try {
+      this.dbInstance.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+      await UtilService.waitUntilMilliseconds(100);
+    } catch (error) {
+      LoggingService.error(error);
+    }
   }
 
   async closeDbConnection() {
-    this.dbInstance.close();
-    await UtilService.waitUntilMilliseconds(1000);
+    try {
+      await this.cleanUpDb();
+      this.dbInstance.close();
+      await UtilService.waitUntilMilliseconds(100);
+    } catch (error) {
+      LoggingService.error(error);
+    }
   }
 
   async createIndex({ indexName, fields }: { indexName: string; fields: string[] }) {
@@ -64,7 +73,6 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     for (const field of fields) {
       if (!this.isFieldPartOfCore(field)) {
         const hasCol = await this.hasColumn({ field });
-        LoggingService.log({ hasCol });
 
         if (!hasCol) {
           const columnPath = `json_extract(${coreColumnsStatic.tbl_additional_items_content}, '$.${field}')`;

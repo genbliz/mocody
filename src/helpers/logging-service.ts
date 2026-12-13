@@ -10,10 +10,10 @@ class LoggingServiceBase {
     }
   }
 
-  error(message: unknown) {
+  error(error: unknown) {
     try {
       if (this.mode) {
-        console.error(message);
+        console.error(error);
       }
     } catch (error) {
       //
