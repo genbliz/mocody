@@ -75,6 +75,16 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return await db01.getIndexes();
   }
 
+  async sqliteorm_cleanUpDb() {
+    const db01 = await this.sqliteorm_getDbInstance();
+    return await db01.cleanUpDb();
+  }
+
+  async sqliteorm_closeDbConnection() {
+    const db01 = await this.sqliteorm_getDbInstance();
+    return await db01.closeDbConnection();
+  }
+
   async sqliteorm_getIndexByName({ indexName }: { indexName: string }) {
     const db01 = await this.sqliteorm_getDbInstance();
     return await db01.getIndexByName({ indexName });
@@ -247,7 +257,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return Promise.resolve(this._sqlInstance);
   }
 
-  async startPeriodicSync<T extends {} = {}>({
+  async sqliteorm_startPeriodicSync<T extends {} = {}>({
     pushToRemoteUrl,
     proxyAuthToken,
     syncCallback,
@@ -317,7 +327,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     };
   }
 
-  async resolveSync(token: string, url: string) {
+  async sqliteorm_resolveSync(token: string, url: string) {
     const headers = new Headers();
     headers.set("Authorization", `Bearer ${token}`);
     headers.set("Content-Type", "application/json");

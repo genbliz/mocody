@@ -25,7 +25,9 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   private readonly coreFields = [...columnsArrayStatic];
 
   constructor(opt: IOptions) {
-    this.dbInstance = new DatabaseSync(opt.dbPath);
+    this.dbInstance = new DatabaseSync(opt.dbPath, { timeout: 5000 });
+    const wals = [`PRAGMA journal_mode = WAL`, `PRAGMA synchronous = NORMAL`, `PRAGMA foreign_keys = ON`];
+    this.dbInstance.exec(wals.join(";\n"));
     this.tableName = opt.tableName;
     this.createTable();
   }
@@ -40,6 +42,16 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       `${coreColumnsStatic.tbl_additional_items_content} TEXT NOT NULL CHECK (json_valid(${coreColumnsStatic.tbl_additional_items_content}))`,
     ].join(",\n");
     this.dbInstance.exec(`CREATE TABLE IF NOT EXISTS ${this.tableName} (${sql})`);
+  }
+
+  async cleanUpDb() {
+    this.dbInstance.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+    await UtilService.waitUntilMilliseconds(1000);
+  }
+
+  async closeDbConnection() {
+    this.dbInstance.close();
+    await UtilService.waitUntilMilliseconds(1000);
   }
 
   async createIndex({ indexName, fields }: { indexName: string; fields: string[] }) {
