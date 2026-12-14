@@ -62,7 +62,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     this.dbInstance.exec(`CREATE TABLE IF NOT EXISTS ${this.tableName} (${sql})`);
   }
 
-  async cleanExpiredRecords() {
+  async deleteExpiredRecords() {
     try {
       const nowDate = new Date().toISOString();
       const sql01 = [
@@ -75,12 +75,21 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
       const sqlSub = sql01.join(" ");
 
-      await this.prepare_run({
+      const changesData = await this.prepare_run({
         sql: `DELETE FROM ${this.tableName} WHERE ${coreColumnsStatic.id} IN (${sqlSub})`,
         params: ["1900-01-01", nowDate],
       });
+
+      LoggingService.log({
+        "@deleteExpiredRecords": true,
+        deletedCount: changesData.changes,
+      });
+      return {
+        deletedCount: changesData.changes,
+      };
     } catch (error) {
       LoggingService.error(error);
+      return null;
     }
   }
 

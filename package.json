@@ -20,8 +20,9 @@
     }
   },
   "scripts": {
-    "build": "npx rimraf ./dist && tsup",
+    "build": "npx rimraf ./dist && npm run type-check && tsup",
     "prepublishOnly_00": "npm run build",
+    "type-check": "tsc --noEmit",
     "build:00": "npx rimraf ./dist && npx tsc -b",
     "prepare": "npm run build",
     "version": "npm run build",

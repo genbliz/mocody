@@ -112,3 +112,4 @@ dist-dev
 dumps/
 dump/
 pkg/
+copy-dist.mjs

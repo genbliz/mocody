@@ -93,7 +93,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
     this.cleanupTimer = setInterval(async () => {
       LoggingService.log("SqliteOrm: Running cleanExpiredRecords");
-      await this._sqlInstance?.cleanExpiredRecords();
+      await this._sqlInstance?.deleteExpiredRecords();
     }, this.cleanupIntervalMs);
 
     this.cleanupTimer.unref();
