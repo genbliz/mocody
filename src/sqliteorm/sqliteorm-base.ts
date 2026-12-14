@@ -286,7 +286,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       return {};
     })();
 
-    LoggingService.logAsString({ "@streadDataOutput": true, values01 });
+    // LoggingService.logAsString({ "@streadDataOutput": true, values01 });
 
     return this.toPlainObject<Tl>({
       ...result01,
@@ -300,8 +300,6 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   private streadDataOutputBase(result: Record<string, SQLOutputValue>) {
-    LoggingService.logAsString({ result_RAW: result });
-
     const item01 = result[coreColumnsStatic.tbl_additional_items_content];
 
     const values01 = (() => {
@@ -353,7 +351,6 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       `WHERE id = ?`,
     ].join(" ");
 
-    LoggingService.logAsString({ "@findOneById": true, sql, params: [dataId] });
     const result = await this.prepare_get({ sql, params: [dataId] });
 
     if (!result) return null;
@@ -444,10 +441,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   async getByIds_Query<Tl = T>({ dataIds, fields }: { dataIds: string[]; fields?: string[] }) {
-    return this.queryReady<Tl>({
-      selector: { id: { $in: dataIds } } as any,
-      fields,
-    });
+    return this.queryReady<Tl>({ selector: { id: { $in: dataIds } } as any, fields });
   }
 
   private prepareProjection({ fields, itemsPath }: { fields?: string[]; itemsPath: string }) {
@@ -499,7 +493,11 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     const sql = sql01.join("\n");
     const params = queryOpt.params;
 
-    LoggingService.logAsString({ "@queryReady": true, sql: sql01.join(" "), params });
+    LoggingService.logAsString({
+      "@queryReady": true,
+      sql: sql01.join(" "),
+      params,
+    });
 
     const rows = await this.prepare_all({
       sql,
@@ -507,6 +505,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     });
 
     LoggingService.logAsString({ rows });
+
     const results = rows.map((k) => this.streadDataOutput<Tl>(k));
     LoggingService.logAsString({ results });
     return results;
@@ -601,11 +600,16 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
   async deleteById({ dataId }: { dataId: string }) {
     const data01 = await this.getByIdStrict({ dataId });
-    const { params, sql } = await this.deleteById_Prepare({ dataId: data01.id });
+
+    const { params, sql } = await this.deleteById_Prepare({
+      dataId: data01.id,
+    });
+
     const result = await this.prepare_run({
       sql,
       params,
     });
+
     if (result.changes > 0) return data01;
     throw new MocodyGenericError("Could not delete");
   }

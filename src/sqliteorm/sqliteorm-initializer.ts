@@ -8,7 +8,7 @@ import type { ISqliteOrmMangoQuery, PeriodicSyncController, PeriodicSyncOptions 
 
 const concurrency = throat(1);
 
-type IOptions = {
+type IOptions<T = any> = {
   localSqliteDbConfig?: {
     fileName: string;
     folderFullPath: string;
@@ -48,18 +48,18 @@ type IOptions = {
     isSyncFilterSelectorRequired: boolean;
   };
   syncCallbackConfig?: {
-    recordCreated?: (data: string) => Promise<void>;
-    recordUpdated?: (data: string) => Promise<void>;
-    recordDeleted?: (data: string) => Promise<void>;
-    recordFind?: (data: string) => Promise<void>;
-    recordFindOne?: (data: string) => Promise<void>;
+    recordCreated?: (data: T) => Promise<void>;
+    recordUpdated?: (data: T) => Promise<void>;
+    recordDeleted?: (data: T) => Promise<void>;
+    recordFind?: (data: T[]) => Promise<void>;
+    recordFindOne?: (data: T) => Promise<void>;
   };
   indexes?: { indexName: string; fields: string[] }[];
 };
 
 export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   private _sqlInstance: SqliteOrm<T> | undefined;
-  private readonly baseConfig: IOptions;
+  private readonly baseConfig: IOptions<T>;
   private cleanupTimer: NodeJS.Timeout | undefined;
   private cleanupIntervalMs: number = 60_000;
   private readonly dbTableName: ConstructorParameters<typeof SqliteOrm>[number]["tableName"] = "documents";
@@ -123,9 +123,9 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     const db01 = await this.sqliteorm_getDbInstance();
     const result = await db01.getById({ dataId: dataId });
 
-    if (typeof this.baseConfig.syncCallbackConfig?.recordFindOne === "function") {
+    if (result && typeof this.baseConfig.syncCallbackConfig?.recordFindOne === "function") {
       try {
-        await this.baseConfig.syncCallbackConfig.recordFindOne(JSON.stringify(result));
+        await this.baseConfig.syncCallbackConfig.recordFindOne(result);
       } catch (error) {
         //
       }
@@ -142,9 +142,10 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   async sqliteorm_create({ validatedData }: { validatedData: any }) {
     const db01 = await this.sqliteorm_getDbInstance();
     const result = await db01.createDocument(validatedData);
+
     if (typeof this.baseConfig.syncCallbackConfig?.recordCreated === "function") {
       try {
-        await this.baseConfig.syncCallbackConfig.recordCreated(JSON.stringify(result));
+        await this.baseConfig.syncCallbackConfig.recordCreated(result);
       } catch (error) {
         //
       }
@@ -158,7 +159,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
     if (typeof this.baseConfig.syncCallbackConfig?.recordUpdated === "function") {
       try {
-        await this.baseConfig.syncCallbackConfig.recordUpdated(JSON.stringify(result));
+        await this.baseConfig.syncCallbackConfig.recordUpdated(result);
       } catch (error) {
         //
       }
@@ -167,14 +168,12 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   async sqliteorm_find<Tk = T>({ queryOption }: { queryOption: ISqliteOrmMangoQuery<Tk> }) {
-    LoggingService.logAsString({ "@sqliteorm_find": true, queryOption });
-
     const db01 = await this.sqliteorm_getDbInstance();
     const result = await db01.queryReady<Tk>(queryOption);
 
     if (typeof this.baseConfig.syncCallbackConfig?.recordFind === "function") {
       try {
-        await this.baseConfig.syncCallbackConfig.recordFind(JSON.stringify(result));
+        await this.baseConfig.syncCallbackConfig.recordFind(result as any[]);
       } catch (error) {
         //
       }
@@ -184,16 +183,12 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
   async sqliteorm_deleteById({ dataId }: { dataId: string }) {
     const db01 = await this.sqliteorm_getDbInstance();
-    const doc = await this.sqliteorm_getById({ dataId });
-    if (!doc?.id) {
-      throw new MocodyGenericError(`Record does not exists`);
-    }
 
     const result = await db01.deleteById({ dataId });
 
     if (typeof this.baseConfig.syncCallbackConfig?.recordDeleted === "function") {
       try {
-        await this.baseConfig.syncCallbackConfig.recordDeleted(JSON.stringify(result));
+        await this.baseConfig.syncCallbackConfig.recordDeleted(result);
       } catch (error) {
         //
       }
@@ -210,9 +205,9 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const {
       //
+      indexes,
       localSqliteDbConfig,
       remoteProxyConnectionConfig,
-      indexes,
     } = this.baseConfig;
 
     // const remoteConnectionUrl = (() => {
@@ -254,8 +249,8 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       }
 
       const dbPath = (() => {
-        if (localSqliteDbFilePath.endsWith(".db")) return localSqliteDbFilePath;
-        if (localSqliteDbFilePath.endsWith(".sqlite")) return localSqliteDbFilePath;
+        if (localSqliteDbFilePath.endsWith(`.sqlite`)) return localSqliteDbFilePath;
+        if (localSqliteDbFilePath.endsWith(`.db`)) return localSqliteDbFilePath;
         return `${localSqliteDbFilePath}.sqlite`;
       })();
 
