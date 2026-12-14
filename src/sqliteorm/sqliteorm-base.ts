@@ -37,12 +37,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   constructor(opt: IOptions) {
     this.dbInstance = new DatabaseSync(opt.dbPath, { timeout: 5000 });
     //
-    const wals = [
-      //
-      `PRAGMA journal_mode = WAL;`,
-      `PRAGMA synchronous = NORMAL;`,
-      `PRAGMA foreign_keys = ON;`,
-    ];
+    const wals = [`PRAGMA journal_mode = WAL;`, `PRAGMA synchronous = NORMAL;`];
     this.dbInstance.exec(wals.join("\n"));
     //
     this.tableName = opt.tableName;
