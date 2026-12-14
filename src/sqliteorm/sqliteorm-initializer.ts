@@ -3,7 +3,7 @@ import throat from "throat";
 import type { IMocodyCoreEntityModel } from "../core/base-schema";
 import { MocodyGenericError } from "../helpers/errors";
 import { LoggingService } from "../helpers/logging-service";
-import { SqliteOrm } from "./sqliteorm-base";
+import { SqliteOrm, type ISqliteOrmTransaction } from "./sqliteorm-base";
 import type { ISqliteOrmMangoQuery, PeriodicSyncController, PeriodicSyncOptions } from "./sqliteorm-types";
 
 const concurrency = throat(1);
@@ -13,6 +13,7 @@ type IOptions = {
     fileName: string;
     folderFullPath: string;
     isEnabled: boolean;
+    canRunPeriodicExpireRecordsCleanup?: boolean;
   };
   remoteProxyConnectionConfig?: {
     /**
@@ -59,6 +60,8 @@ type IOptions = {
 export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   private _sqlInstance: SqliteOrm<T> | undefined;
   private readonly baseConfig: IOptions;
+  private cleanupTimer: NodeJS.Timeout | undefined;
+  private cleanupIntervalMs: number = 60_000;
   private readonly dbTableName: ConstructorParameters<typeof SqliteOrm>[number]["tableName"] = "documents";
 
   constructor(baseConfig: IOptions) {
@@ -80,9 +83,30 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return await db01.cleanUpDb();
   }
 
+  private async sqliteorm_scheduleExpiredRecordsCleanup() {
+    if (!this._sqlInstance) return;
+
+    if (this.cleanupTimer) {
+      clearInterval(this.cleanupTimer);
+      this.cleanupTimer = undefined;
+    }
+
+    this.cleanupTimer = setInterval(async () => {
+      LoggingService.log("SqliteOrm: Running cleanExpiredRecords");
+      await this._sqlInstance?.cleanExpiredRecords();
+    }, this.cleanupIntervalMs);
+
+    this.cleanupTimer.unref();
+  }
+
   async sqliteorm_closeDbConnection() {
     const db01 = await this.sqliteorm_getDbInstance();
     return await db01.closeDbConnection();
+  }
+
+  async sqliteorm_transactionExecute(tasks: ISqliteOrmTransaction<T>[]) {
+    const db01 = await this.sqliteorm_getDbInstance();
+    return await db01.transactionExecute(tasks);
   }
 
   async sqliteorm_getIndexByName({ indexName }: { indexName: string }) {
@@ -165,7 +189,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       throw new MocodyGenericError(`Record does not exists`);
     }
 
-    const result = await db01.deleteById(dataId);
+    const result = await db01.deleteById({ dataId });
 
     if (typeof this.baseConfig.syncCallbackConfig?.recordDeleted === "function") {
       try {
@@ -252,6 +276,10 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     if (!this._sqlInstance) {
       this._sqlInstance = undefined;
       throw new MocodyGenericError("Instance not initialized");
+    }
+
+    if (localSqliteDbConfig.canRunPeriodicExpireRecordsCleanup) {
+      await this.sqliteorm_scheduleExpiredRecordsCleanup();
     }
 
     return Promise.resolve(this._sqlInstance);
@@ -341,25 +369,27 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   private async applyIndexes({ indexData, dbx, domain }: { indexData: IOptions["indexes"]; dbx: SqliteOrm<T>; domain: string }) {
-    if (indexData?.length && dbx) {
-      for (const indexItem of indexData) {
-        try {
-          const indexItem_result = await dbx.createIndex({
-            fields: indexItem.fields,
-            indexName: indexItem.indexName,
-          });
-          LoggingService.log({
-            indexItem,
-            domain,
-            indexItem_result,
-          });
-        } catch (error) {
-          LoggingService.error(error);
+    if (dbx) {
+      if (indexData?.length) {
+        for (const indexItem of indexData) {
+          try {
+            const indexItem_result = await dbx.createIndex({
+              fields: indexItem.fields,
+              indexName: indexItem.indexName,
+            });
+            LoggingService.log({
+              indexItem,
+              domain,
+              indexItem_result,
+            });
+          } catch (error) {
+            LoggingService.error(error);
+          }
         }
+        const indexItemList = await dbx.getIndexes();
+        LoggingService.log({ domain, indexItemList });
+        LoggingService.logAsString({ domain, indexItemList });
       }
-      const indexItemList = await dbx.getIndexes();
-      LoggingService.log({ domain, indexItemList });
-      LoggingService.logAsString({ domain, indexItemList });
     }
   }
 }

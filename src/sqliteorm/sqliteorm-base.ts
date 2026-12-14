@@ -3,6 +3,7 @@ import type { IMocodyCoreEntityModel } from "../core/base-schema";
 import { MocodyGenericError } from "../helpers/errors";
 import { LoggingService } from "../helpers/logging-service";
 import { UtilService } from "../helpers/util-service";
+import type { IMocodyTransactionPrepare } from "../type";
 import { compileMangoToSqlite, coreColumnsStatic } from "./sqliteorm-filter-query-operation";
 import type { ISqliteOrmMangoQuery } from "./sqliteorm-types";
 
@@ -14,6 +15,8 @@ type IOptions = {
 };
 
 type IDbParams = number | string | null;
+
+export type ISqliteOrmTransaction<T> = IMocodyTransactionPrepare<T>;
 
 export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   readonly dbInstance: DatabaseSync;
@@ -42,6 +45,18 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       `${coreColumnsStatic.tbl_additional_items_content} TEXT NOT NULL CHECK (json_valid(${coreColumnsStatic.tbl_additional_items_content}))`,
     ].join(",\n");
     this.dbInstance.exec(`CREATE TABLE IF NOT EXISTS ${this.tableName} (${sql})`);
+  }
+
+  async cleanExpiredRecords() {
+    try {
+      const nowDate = new Date().toISOString();
+      await this.prepare_run({
+        sql: `DELETE FROM ${this.tableName} WHERE ${coreColumnsStatic.dangerouslyExpireAt} > ? AND ${coreColumnsStatic.dangerouslyExpireAt} <= ?`,
+        params: ["1900-01-01", nowDate],
+      });
+    } catch (error) {
+      LoggingService.error(error);
+    }
   }
 
   async cleanUpDb() {
@@ -309,13 +324,28 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   async update({ dataId, updateData }: { dataId: string; updateData: T }) {
+    const { params, sql } = await this.updatePrepared({ dataId, updateData });
+
+    const result = await this.prepare_run({
+      sql,
+      params,
+    });
+
+    if (result.changes > 0) {
+      return await this.getByIdStrict({ dataId });
+    }
+
+    throw new MocodyGenericError("Could not update");
+  }
+
+  private async updatePrepared({ dataId, updateData }: { dataId: string; updateData: T }) {
     const params: IDbParams[] = [];
     const updateData02 = this.toPlainObject(updateData);
 
     const sql = [`UPDATE "${this.tableName}"`];
 
     {
-      const updateData01 = this.toPlainObject(updateData);
+      const { id, ...updateData01 } = this.toPlainObject(updateData);
       delete updateData01.dangerouslyExpireAt;
       delete updateData01.dangerouslyExpireAtTTL;
       sql.push(`SET ${coreColumnsStatic.tbl_additional_items_content} = json(?)`);
@@ -339,16 +369,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     LoggingService.logAsString({ "@update": true, sql, params });
 
-    const result = await this.prepare_run({
-      sql: sql.join(" "),
-      params,
-    });
-
-    if (result.changes > 0) {
-      return await this.getByIdStrict({ dataId });
-    }
-
-    throw new MocodyGenericError("Could not update");
+    return { sql: sql.join(" "), params };
   }
 
   async getByIds({ dataIds, fields }: { dataIds: string[]; fields?: string[] }) {
@@ -448,6 +469,20 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   async createDocument(dataInput: T) {
+    const { params, sql } = await this.createPreparedInsert(dataInput);
+
+    const result = await this.prepare_run({
+      sql,
+      params,
+    });
+
+    LoggingService.logAsString({ result_create: result });
+
+    const data01 = await this.getByIdStrict({ dataId: dataInput.id });
+    return data01;
+  }
+
+  private async createPreparedInsert(dataInput: T) {
     const {
       //
       id,
@@ -480,23 +515,52 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       JSON.stringify(item),
     ];
 
+    return { sql, params };
+  }
+
+  async transactionExecute(dataTransacts: ISqliteOrmTransaction<T>[]) {
+    this.dbInstance.exec("BEGIN");
+    try {
+      for (const itemData of dataTransacts) {
+        if (itemData.kind === "create") {
+          const { params, sql } = await this.createPreparedInsert(itemData.data);
+          await this.prepare_run({ params, sql });
+        } else if (itemData.kind === "update") {
+          const { params, sql } = await this.updatePrepared({
+            dataId: itemData.dataId,
+            updateData: itemData.data,
+          });
+          await this.prepare_run({ params, sql });
+        } else if (itemData.kind === "delete") {
+          const { params, sql } = await this.deleteById_Prepare({
+            dataId: itemData.dataId,
+          });
+          await this.prepare_run({ params, sql });
+        } else {
+          throw new MocodyGenericError(`Invalid transaction kind: ${(itemData as any)?.kind}`);
+        }
+      }
+      this.dbInstance.exec("COMMIT");
+    } catch (err) {
+      // Only roll back if the transaction is still active
+      if (this.dbInstance.isTransaction) {
+        this.dbInstance.exec("ROLLBACK");
+      }
+      throw err;
+    }
+  }
+
+  private async deleteById_Prepare({ dataId }: { dataId: string }) {
+    const sql = `DELETE FROM "${this.tableName}" WHERE id = ?`;
+    return { sql, params: [dataId] };
+  }
+
+  async deleteById({ dataId }: { dataId: string }) {
+    const data01 = await this.getByIdStrict({ dataId });
+    const { params, sql } = await this.deleteById_Prepare({ dataId: data01.id });
     const result = await this.prepare_run({
       sql,
       params,
-    });
-
-    LoggingService.logAsString({ result_create: result });
-
-    const data01 = await this.getByIdStrict({ dataId: dataInput.id });
-    return data01;
-  }
-
-  async deleteById(dataId: string) {
-    const data01 = await this.getByIdStrict({ dataId });
-    const sql = `DELETE FROM "${this.tableName}" WHERE id = ?`;
-    const result = await this.prepare_run({
-      sql,
-      params: [data01.id],
     });
     if (result.changes > 0) return data01;
     throw new MocodyGenericError("Could not delete");

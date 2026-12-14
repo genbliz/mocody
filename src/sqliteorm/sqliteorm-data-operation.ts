@@ -304,20 +304,106 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
     return result;
   }
 
-  /** Not implemented */
   async mocody_prepareTransaction({
     transactPrepareInfo,
   }: {
     transactPrepareInfo: IMocodyTransactionPrepare<T>[];
   }): Promise<IMocodyPreparedTransaction[]> {
-    await Promise.resolve();
-    throw new Error("SqliteOrm:PrepareTransaction not implemented.");
+    const {
+      //
+      partitionKeyFieldName,
+      sortKeyFieldName,
+      featureEntityValue,
+    } = this._mocody_getLocalVariables();
+
+    const prepareTransactData: IMocodyPreparedTransaction[] = [];
+
+    for (const transactInfoItem of transactPrepareInfo) {
+      if (transactInfoItem.kind === "create") {
+        const { validatedData } = await this._mocody_validateReady({
+          data: transactInfoItem.data,
+        });
+
+        prepareTransactData.push({
+          kind: transactInfoItem.kind,
+          tableName: featureEntityValue,
+          data: validatedData,
+          partitionKeyFieldName,
+        });
+      } else if (transactInfoItem.kind === "update") {
+        const dataMust = this._mocody_getBaseObject({
+          dataId: transactInfoItem.dataId,
+        });
+
+        const fullData = {
+          ...transactInfoItem.data,
+          ...dataMust,
+        };
+
+        const { validatedData } = await this._mocody_allHelpValidateGetValue(fullData);
+        this._mocody_checkValidateStrictRequiredFields(validatedData);
+
+        const validatedData01 = this._mocody_formatTTL(validatedData);
+
+        prepareTransactData.push({
+          partitionKeyFieldName,
+          kind: transactInfoItem.kind,
+          tableName: featureEntityValue,
+          data: validatedData01,
+          keyQuery: {
+            [partitionKeyFieldName]: transactInfoItem.dataId,
+            [sortKeyFieldName]: featureEntityValue,
+          },
+        });
+      } else if (transactInfoItem.kind === "delete") {
+        prepareTransactData.push({
+          partitionKeyFieldName,
+          kind: transactInfoItem.kind,
+          tableName: featureEntityValue,
+          keyQuery: {
+            [partitionKeyFieldName]: transactInfoItem.dataId,
+            [sortKeyFieldName]: featureEntityValue,
+          },
+        });
+      }
+    }
+    return Promise.resolve(prepareTransactData);
   }
 
-  /** Not implemented */
   async mocody_executeTransaction({ transactInfo }: { transactInfo: IMocodyPreparedTransaction[] }): Promise<void> {
-    await Promise.resolve();
-    throw new Error("SqliteOrm:ExecuteTransaction not implemented.");
+    const transactData: IMocodyTransactionPrepare<T>[] = [];
+
+    for (const item of transactInfo) {
+      if (item.kind === "create") {
+        transactData.push({
+          kind: "create",
+          data: item.data as any,
+        });
+      } else if (item.kind === "update") {
+        transactData.push({
+          kind: "update",
+          data: item.data as any,
+          dataId: item.keyQuery[item.partitionKeyFieldName],
+        });
+      } else if (item.kind === "delete") {
+        transactData.push({
+          kind: "delete",
+          dataId: item.keyQuery[item.partitionKeyFieldName],
+        });
+      } else {
+        throw this._mocody_createGenericError("Invalid transaction kind");
+      }
+    }
+    await this._mocody_sqliteOrmInstance().sqliteorm_transactionExecute(transactData);
+  }
+
+  private _mocody_formatTTL(fullData: IMocodyCoreEntityModel & T) {
+    if (fullData?.dangerouslyExpireAt) {
+      fullData.dangerouslyExpireAtTTL = UtilService.getEpochTime(fullData.dangerouslyExpireAt);
+    } else {
+      delete fullData.dangerouslyExpireAtTTL;
+    }
+    return fullData;
   }
 
   async mocody_getManyByIds({
