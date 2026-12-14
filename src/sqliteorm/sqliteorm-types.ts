@@ -1,10 +1,11 @@
-import type { IMocodyQueryDefinition } from "../type";
+import type { IMocodyKeyConditionParams, IMocodyQueryDefinition } from "../type";
 
 export type ISqliteOrmMangoScalar = string | number | boolean | null;
 export type ISqliteOrmFieldSort = Record<string, "asc" | "desc">;
+type ISqliteOrmSelector<T = any> = IMocodyQueryDefinition<T> & IMocodyKeyConditionParams<T>;
 
 export interface ISqliteOrmMangoQuery<T = any> {
-  selector?: IMocodyQueryDefinition<T>;
+  selector?: ISqliteOrmSelector<T>;
   fields?: string[];
   sort?: ISqliteOrmFieldSort[];
   useIndex?: string;

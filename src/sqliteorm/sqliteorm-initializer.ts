@@ -78,9 +78,9 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return await db01.getIndexes();
   }
 
-  async sqliteorm_cleanUpDb() {
+  async sqliteorm_compactDb() {
     const db01 = await this.sqliteorm_getDbInstance();
-    return await db01.cleanUpDb();
+    return await db01.compactDb();
   }
 
   private async sqliteorm_scheduleExpiredRecordsCleanup() {
@@ -369,27 +369,24 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   private async applyIndexes({ indexData, dbx, domain }: { indexData: IOptions["indexes"]; dbx: SqliteOrm<T>; domain: string }) {
-    if (dbx) {
-      if (indexData?.length) {
-        for (const indexItem of indexData) {
-          try {
-            const indexItem_result = await dbx.createIndex({
-              fields: indexItem.fields,
-              indexName: indexItem.indexName,
-            });
-            LoggingService.log({
-              indexItem,
-              domain,
-              indexItem_result,
-            });
-          } catch (error) {
-            LoggingService.error(error);
-          }
+    if (indexData?.length && dbx) {
+      for (const indexItem of indexData) {
+        try {
+          const indexItem_result = await dbx.createIndex({
+            fields: indexItem.fields,
+            indexName: indexItem.indexName,
+          });
+          LoggingService.log({
+            indexItem,
+            domain,
+            indexItem_result,
+          });
+        } catch (error) {
+          LoggingService.error(error);
         }
-        const indexItemList = await dbx.getIndexes();
-        LoggingService.log({ domain, indexItemList });
-        LoggingService.logAsString({ domain, indexItemList });
       }
+      const indexItemList = await dbx.getIndexes();
+      LoggingService.log({ domain, indexItemList });
     }
   }
 }

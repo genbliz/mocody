@@ -27,12 +27,27 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
   private readonly coreFields = [...columnsArrayStatic];
 
+  private readonly internaleIndexes = {
+    [coreColumnsStatic.dangerouslyExpireAt]: {
+      indexName: `${coreColumnsStatic.dangerouslyExpireAt}_index`,
+      fields: [coreColumnsStatic.dangerouslyExpireAt],
+    },
+  };
+
   constructor(opt: IOptions) {
     this.dbInstance = new DatabaseSync(opt.dbPath, { timeout: 5000 });
-    const wals = [`PRAGMA journal_mode = WAL`, `PRAGMA synchronous = NORMAL`, `PRAGMA foreign_keys = ON`];
-    this.dbInstance.exec(wals.join(";\n"));
+    //
+    const wals = [
+      //
+      `PRAGMA journal_mode = WAL;`,
+      `PRAGMA synchronous = NORMAL;`,
+      `PRAGMA foreign_keys = ON;`,
+    ];
+    this.dbInstance.exec(wals.join("\n"));
+    //
     this.tableName = opt.tableName;
     this.createTable();
+    this.createInternalIndexes().catch(() => {});
   }
 
   private createTable() {
@@ -50,8 +65,18 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   async cleanExpiredRecords() {
     try {
       const nowDate = new Date().toISOString();
+      const sql01 = [
+        `SELECT ${coreColumnsStatic.id}`,
+        `FROM ${this.tableName}`,
+        `WHERE ${coreColumnsStatic.dangerouslyExpireAt} > ?`,
+        `AND ${coreColumnsStatic.dangerouslyExpireAt} <= ?`,
+        `LIMIT 500`,
+      ];
+
+      const sqlSub = sql01.join(" ");
+
       await this.prepare_run({
-        sql: `DELETE FROM ${this.tableName} WHERE ${coreColumnsStatic.dangerouslyExpireAt} > ? AND ${coreColumnsStatic.dangerouslyExpireAt} <= ?`,
+        sql: `DELETE FROM ${this.tableName} WHERE ${coreColumnsStatic.id} IN (${sqlSub})`,
         params: ["1900-01-01", nowDate],
       });
     } catch (error) {
@@ -59,7 +84,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     }
   }
 
-  async cleanUpDb() {
+  async compactDb() {
     try {
       this.dbInstance.exec("PRAGMA wal_checkpoint(TRUNCATE);");
       await UtilService.waitUntilMilliseconds(100);
@@ -70,7 +95,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
   async closeDbConnection() {
     try {
-      await this.cleanUpDb();
+      await this.compactDb();
       this.dbInstance.close();
       await UtilService.waitUntilMilliseconds(100);
     } catch (error) {
@@ -78,9 +103,22 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     }
   }
 
+  private async createInternalIndexes() {
+    for (const item of Object.values(this.internaleIndexes)) {
+      try {
+        await this.createIndex({
+          indexName: item.indexName,
+          fields: item.fields,
+        });
+      } catch (error) {
+        LoggingService.error(error);
+      }
+    }
+  }
+
   async createIndex({ indexName, fields }: { indexName: string; fields: string[] }) {
     const checkIndex = await this.getIndexByName({ indexName });
-    if (checkIndex) return checkIndex;
+    if (checkIndex) return { indexName: checkIndex };
 
     const virtualQuery: string[] = [];
     const indexName01 = this.composeFullNameOfIndex({ indexName });
@@ -119,9 +157,11 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     await this.base_exec(sql);
 
-    await UtilService.waitUntilMilliseconds(100);
+    await UtilService.waitUntilMilliseconds(10);
 
-    return this.getIndexByName({ indexName });
+    const indexNameReturn = await this.getIndexByName({ indexName });
+    if (!indexNameReturn) return null;
+    return { indexName: indexNameReturn };
   }
 
   private composeFullNameOfIndex({ indexName }: { indexName: string }) {
