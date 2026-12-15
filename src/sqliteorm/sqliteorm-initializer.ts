@@ -3,8 +3,8 @@ import throat from "throat";
 import type { IMocodyCoreEntityModel } from "../core/base-schema";
 import { MocodyGenericError } from "../helpers/errors";
 import { LoggingService } from "../helpers/logging-service";
-import { SqliteOrm, type ISqliteOrmTransaction } from "./sqliteorm-base";
-import type { ISqliteOrmMangoQuery, PeriodicSyncController, PeriodicSyncOptions } from "./sqliteorm-types";
+import { SqliteOrm } from "./sqliteorm-base";
+import type { ISqliteOrmMangoQuery, ISqliteOrmTransaction, PeriodicSyncController, PeriodicSyncOptions } from "./sqliteorm-types";
 
 const concurrency = throat(1);
 
@@ -119,9 +119,9 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return await db01.createIndex({ fields, indexName });
   }
 
-  async sqliteorm_getById({ dataId }: { dataId: string }) {
+  async sqliteorm_getById({ dataId, featureEntity }: { dataId: string; featureEntity: string }) {
     const db01 = await this.sqliteorm_getDbInstance();
-    const result = await db01.getById({ dataId: dataId });
+    const result = await db01.getById({ dataId, featureEntity });
 
     if (result && typeof this.baseConfig.syncCallbackConfig?.recordFindOne === "function") {
       try {
@@ -133,9 +133,17 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return result;
   }
 
-  async sqliteorm_getManyByIds({ dataIds, fields }: { dataIds: string[]; fields?: string[] | undefined }) {
+  async sqliteorm_getManyByIds({
+    dataIds,
+    fields,
+    featureEntity,
+  }: {
+    dataIds: string[];
+    featureEntity: string;
+    fields?: string[] | undefined;
+  }) {
     const db01 = await this.sqliteorm_getDbInstance();
-    const dataList = await db01.getByIds({ dataIds, fields });
+    const dataList = await db01.getByIds({ dataIds, fields, featureEntity });
     return dataList;
   }
 
@@ -153,9 +161,21 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return result;
   }
 
-  async sqliteorm_update({ dataId, validatedData }: { dataId: string; validatedData: any }) {
+  async sqliteorm_update({
+    dataId,
+    validatedData,
+    featureEntity,
+  }: {
+    dataId: string;
+    validatedData: any;
+    featureEntity: string;
+  }) {
     const db01 = await this.sqliteorm_getDbInstance();
-    const result = await db01.update({ updateData: validatedData, dataId });
+    const result = await db01.update({
+      updateData: validatedData,
+      dataId,
+      featureEntity,
+    });
 
     if (typeof this.baseConfig.syncCallbackConfig?.recordUpdated === "function") {
       try {
@@ -181,10 +201,10 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return result;
   }
 
-  async sqliteorm_deleteById({ dataId }: { dataId: string }) {
+  async sqliteorm_deleteById({ dataId, featureEntity }: { dataId: string; featureEntity: string }) {
     const db01 = await this.sqliteorm_getDbInstance();
 
-    const result = await db01.deleteById({ dataId });
+    const result = await db01.deleteById({ dataId, featureEntity });
 
     if (typeof this.baseConfig.syncCallbackConfig?.recordDeleted === "function") {
       try {

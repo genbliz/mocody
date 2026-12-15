@@ -34,3 +34,25 @@ export interface PeriodicSyncController {
   /** Stops future syncs and cancels any currently running sync */
   stop: () => void;
 }
+
+interface ISqliteOrmTransaction_Create<T> {
+  kind: "create";
+  data: T;
+  featureEntity: string;
+}
+
+interface ISqliteOrmTransaction_Update<T> {
+  kind: "update";
+  data: T;
+  dataId: string;
+  featureEntity: string;
+}
+
+interface ISqliteOrmTransaction_Delete<T> {
+  kind: "delete";
+  dataId: string;
+  featureEntity: string;
+}
+
+export type ISqliteOrmTransaction<T> =
+  ISqliteOrmTransaction_Create<T> | ISqliteOrmTransaction_Update<T> | ISqliteOrmTransaction_Delete<T>;

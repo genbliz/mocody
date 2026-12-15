@@ -3,6 +3,7 @@ import { LoggingService } from "../helpers/logging-service";
 import type { ISqliteOrmFieldSort, ISqliteOrmMangoQuery, ISqliteOrmMangoScalar, ISqliteOrmSqlParam } from "./sqliteorm-types";
 
 export const coreColumnsStatic = {
+  _compositeId: "_compositeId",
   id: "id",
   featureEntity: "featureEntity",
   dangerouslyExpireAt: "dangerouslyExpireAt",
@@ -447,8 +448,8 @@ export function compileMangoToSqlite(mangoQuery: ISqliteOrmMangoQuery) {
     }
 
     // Add a stable tie-breaker for pagination.
-    if (!sortedFields.has("id")) {
-      terms.push(`${expression("id")} ASC`);
+    if (!sortedFields.has(coreColumnsStatic.id)) {
+      terms.push(`${expression(coreColumnsStatic.id)} ASC`);
     }
 
     return `ORDER BY ${terms.join(", ")}`;

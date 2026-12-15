@@ -19,7 +19,7 @@ import type {
   IMocodyTransactionPrepare,
 } from "../type";
 import type { MocodyInitializerSqliteOrm } from "./sqliteorm-initializer";
-import type { ISqliteOrmFieldSort } from "./sqliteorm-types";
+import type { ISqliteOrmFieldSort, ISqliteOrmTransaction } from "./sqliteorm-types";
 
 interface IOptions<T extends IMocodyCoreEntityModel> {
   schemaDef: ISchemaMap;
@@ -246,15 +246,18 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
   }): Promise<T | null> {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ dataId });
 
-    const dataInDb = await this._mocody_sqliteOrmInstance().sqliteorm_getById({ dataId });
+    const dataInDb = await this._mocody_sqliteOrmInstance().sqliteorm_getById({
+      dataId,
+      featureEntity: this._mocody_featureEntityValue,
+    });
 
-    if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
-      return null;
+    if (dataInDb) {
+      const passed = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
+      if (!passed) {
+        return null;
+      }
     }
-    const passed = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
-    if (!passed) {
-      return null;
-    }
+
     return dataInDb;
   }
 
@@ -271,14 +274,18 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
 
     const dataInDb = await this._mocody_sqliteOrmInstance().sqliteorm_getById({
       dataId,
+      featureEntity: this._mocody_featureEntityValue,
     });
 
-    if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
+    if (!(dataInDb?.id === dataId)) {
       throw this._mocody_createGenericError("Record does not exists");
     }
-    const passed = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
-    if (!passed) {
-      throw this._mocody_createGenericError("Update conditions NOT passed");
+
+    if (withCondition?.length) {
+      const passed = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
+      if (!passed) {
+        throw this._mocody_createGenericError("Update conditions NOT passed");
+      }
     }
 
     const dataMust = this._mocody_getBaseObject({ dataId });
@@ -299,6 +306,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
     const result = await this._mocody_sqliteOrmInstance().sqliteorm_update({
       validatedData,
       dataId: dataInDb.id,
+      featureEntity: this._mocody_featureEntityValue,
     });
 
     return result;
@@ -371,24 +379,27 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
   }
 
   async mocody_executeTransaction({ transactInfo }: { transactInfo: IMocodyPreparedTransaction[] }): Promise<void> {
-    const transactData: IMocodyTransactionPrepare<T>[] = [];
+    const transactData: ISqliteOrmTransaction<T>[] = [];
 
     for (const item of transactInfo) {
       if (item.kind === "create") {
         transactData.push({
           kind: "create",
           data: item.data as any,
+          featureEntity: item.tableName,
         });
       } else if (item.kind === "update") {
         transactData.push({
           kind: "update",
           data: item.data as any,
           dataId: item.keyQuery[item.partitionKeyFieldName],
+          featureEntity: item.tableName,
         });
       } else if (item.kind === "delete") {
         transactData.push({
           kind: "delete",
           dataId: item.keyQuery[item.partitionKeyFieldName],
+          featureEntity: item.tableName,
         });
       } else {
         throw this._mocody_createGenericError("Invalid transaction kind");
@@ -451,24 +462,19 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
     const dataMany = await this._mocody_sqliteOrmInstance().sqliteorm_getManyByIds({
       dataIds: uniqueIds,
       fields: fieldKeys as string[],
+      featureEntity: this._mocody_featureEntityValue,
     });
 
-    if (withCondition?.length) {
-      dataMany?.forEach((item) => {
-        if (item?.featureEntity === this._mocody_featureEntityValue) {
-          const passed = this._mocody_withConditionPassed({ item: item, withCondition });
-          if (passed) {
-            dataList.push(item);
-          }
-        }
-      });
-    } else {
-      dataMany?.forEach((item) => {
-        if (item?.featureEntity === this._mocody_featureEntityValue) {
+    if (!withCondition?.length) return dataMany;
+
+    dataMany?.forEach((item) => {
+      if (item?.featureEntity === this._mocody_featureEntityValue) {
+        const passed = this._mocody_withConditionPassed({ item: item, withCondition });
+        if (passed) {
           dataList.push(item);
         }
-      });
-    }
+      }
+    });
     return dataList;
   }
 
@@ -479,7 +485,9 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
     item: Record<keyof T, any>;
     withCondition?: IMocodyFieldCondition<T> | undefined | null;
   }) {
-    if (item && typeof item === "object" && withCondition?.length) {
+    if (!withCondition?.length) return true;
+
+    if (item && typeof item === "object") {
       const isPassed = withCondition.every(({ field, equals }) => {
         return item[field] !== undefined && item[field] === equals;
       });
@@ -751,7 +759,10 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
     dataId: string;
     withCondition?: IMocodyFieldCondition<T> | undefined | null;
   }): Promise<T> {
-    const dataInDb = await this._mocody_sqliteOrmInstance().sqliteorm_getById({ dataId });
+    const dataInDb = await this._mocody_sqliteOrmInstance().sqliteorm_getById({
+      dataId,
+      featureEntity: this._mocody_featureEntityValue,
+    });
 
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
       throw this._mocody_createGenericError("Record does not exists");
@@ -764,6 +775,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
 
     const ok = await this._mocody_sqliteOrmInstance().sqliteorm_deleteById({
       dataId: dataInDb.id,
+      featureEntity: this._mocody_featureEntityValue,
     });
 
     if (!ok) {
