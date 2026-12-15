@@ -18,6 +18,7 @@ type IDbParams = number | string | null;
 export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   readonly dbInstance: DatabaseSync;
   readonly tableName: IOptions["tableName"];
+
   private readonly queriableCoreFields: string[] = columnsArrayStatic.filter((f) => {
     return f !== coreColumnsStatic.tbl_additional_items_content;
   });
