@@ -67,8 +67,6 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
   private readonly _mocody_featureEntityValue: string;
   private readonly _mocody_secondaryIndexOptions: IMocodyIndexDefinition<T>[];
   //
-  private readonly _mocody_queryScanProcessor: DynamoQueryScanProcessor;
-  private readonly _mocody_queryPartiQlProcessor: DynamoQueryPartiqlProcessor;
   private readonly _mocody_entityFieldsKeySet: Set<keyof T>;
   //
   private readonly _mocody_fieldAliases: IMocodyFieldAliases<T> | undefined | null;
@@ -92,8 +90,6 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
     this._mocody_featureEntityValue = featureEntityValue;
     this._mocody_secondaryIndexOptions = secondaryIndexOptions;
     this._mocody_strictRequiredFields = strictRequiredFields as string[];
-    this._mocody_queryScanProcessor = new DynamoQueryScanProcessor();
-    this._mocody_queryPartiQlProcessor = new DynamoQueryPartiqlProcessor();
     this._mocody_featureEntity_Key_Value = { featureEntity: featureEntityValue };
     this._mocody_entityFieldsKeySet = new Set();
     this._mocody_fieldAliases = fieldAliases;
@@ -1003,7 +999,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
       nextPageHash01 = undefined;
     }
 
-    const result = await this._mocody_queryScanProcessor.mocody__helperDynamoQueryProcessor<TData>({
+    const result = await DynamoQueryScanProcessor.mocody__helperDynamoQueryProcessor<TData>({
       dynamoDb: () => this._mocody_dynamoInit(),
       params,
       orderDesc,
@@ -1157,7 +1153,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
 
     LoggingService.logAsString({ subStatement, subParameter });
 
-    const result = await this._mocody_queryPartiQlProcessor.mocody__helperDynamoQueryProcessor<TData>({
+    const result = await DynamoQueryPartiqlProcessor.mocody__helperDynamoQueryProcessor<TData>({
       dynamoDb: () => this._mocody_dynamoInit(),
       sortOrder: paramOption01?.sort,
       indexName: paramOption01.indexName,

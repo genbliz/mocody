@@ -27,7 +27,7 @@ interface IDynamoQueryPartiqlProcessorParams {
   default_partitionAndSortKey: [string, string];
 }
 
-export class DynamoQueryPartiqlProcessor {
+class DynamoQueryPartiqlProcessorBase {
   //
   async mocody__helperDynamoQueryProcessor<T>({
     evaluationLimit,
@@ -357,3 +357,5 @@ export class DynamoQueryPartiqlProcessor {
   //   }
   // }
 }
+
+export const DynamoQueryPartiqlProcessor = new DynamoQueryPartiqlProcessorBase();

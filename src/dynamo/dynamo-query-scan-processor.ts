@@ -7,7 +7,7 @@ import type { IMocodyPagingResult } from "../type";
 import { UtilService } from "./../helpers/util-service";
 import type { MocodyInitializerDynamo } from "./dynamo-initializer";
 
-export class DynamoQueryScanProcessor {
+class DynamoQueryScanProcessorBase {
   //
   async mocody__helperDynamoQueryProcessor<T>({
     evaluationLimit,
@@ -369,3 +369,5 @@ export class DynamoQueryScanProcessor {
     }
   }
 }
+
+export const DynamoQueryScanProcessor = new DynamoQueryScanProcessorBase();
