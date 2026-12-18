@@ -1,27 +1,27 @@
-import type { IMocodyCoreEntityModel } from "../core/base-schema";
-import type { IMocodyIndexDefinition } from "../type";
-import { UtilService } from "../helpers/util-service";
-import { LoggingService } from "../helpers/logging-service";
 import type {
-  TableDescription,
+  CreateTableCommandInput,
   DescribeTableCommandInput,
+  ListTablesCommandInput,
+  TableDescription,
   UpdateTableCommandInput,
   UpdateTimeToLiveCommandInput,
-  CreateTableCommandInput,
-  ListTablesCommandInput,
 } from "@aws-sdk/client-dynamodb";
 import {
-  ProjectionType,
-  UpdateTableCommand,
   CreateTableCommand,
   DescribeTableCommand,
-  UpdateTimeToLiveCommand,
   ListTablesCommand,
+  ProjectionType,
+  UpdateTableCommand,
+  UpdateTimeToLiveCommand,
 } from "@aws-sdk/client-dynamodb";
+import type { IMocodyCoreEntityModel } from "../core/base-schema";
+import { LoggingService } from "../helpers/logging-service";
+import { UtilService } from "../helpers/util-service";
+import type { IMocodyIndexDefinition } from "../type";
 import type { MocodyInitializerDynamo } from "./dynamo-initializer";
 
 interface ITableOptions<T> {
-  dynamoDb: () => MocodyInitializerDynamo;
+  dynamoDb: () => MocodyInitializerDynamo<any>;
   secondaryIndexOptions: IMocodyIndexDefinition<T>[];
   tableFullName: string;
   partitionKeyFieldName: string;
@@ -31,7 +31,7 @@ interface ITableOptions<T> {
 export class DynamoManageTable<T> {
   private readonly partitionKeyFieldName: string;
   private readonly sortKeyFieldName: string;
-  private readonly dynamoDb: () => MocodyInitializerDynamo;
+  private readonly dynamoDb: () => MocodyInitializerDynamo<any>;
   private readonly tableFullName: string;
   private readonly secondaryIndexOptions: IMocodyIndexDefinition<T>[];
 

@@ -21,10 +21,11 @@ import {
 import { DynamoDBDocumentClient, ExecuteStatementCommand } from "@aws-sdk/lib-dynamodb";
 
 import throat from "throat";
+import type { IMocodyCoreEntityModel } from "../core/base-schema";
 import { MocodyUtil } from "../helpers/mocody-utils";
 const concurrency = throat(1);
 
-export class MocodyInitializerDynamo {
+export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
   private client: DynamoDBClient | null | undefined;
   private readonly _config: DynamoDBClientConfig;
 
@@ -81,7 +82,7 @@ export class MocodyInitializerDynamo {
     return await client.send(new DeleteItemCommand(params));
   }
 
-  async dynamo_pushReplicate_Create(inputData: Record<string, any>, tableFullName: string) {
+  async dynamo_pushReplicate_Create<Tk extends T>(inputData: Tk, tableFullName: string) {
     const marshalled = MocodyUtil.marshallFromJson(inputData);
     const params: PutItemCommandInput = {
       TableName: tableFullName,

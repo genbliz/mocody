@@ -11,7 +11,7 @@ interface IParamInput {
 }
 
 interface IDynamoQueryPartiqlProcessorParams {
-  dynamoDb: () => MocodyInitializerDynamo;
+  dynamoDb: () => MocodyInitializerDynamo<any>;
   evaluationLimit?: number;
   params: IParamInput;
   resultLimit?: number | undefined | null;
@@ -264,7 +264,7 @@ class DynamoQueryPartiqlProcessorBase {
     lastKeyRawObject: Record<string, any>;
     current_partitionAndSortKey: [string, string];
     default_partitionAndSortKey: [string, string];
-    dynamo: MocodyInitializerDynamo;
+    dynamo: MocodyInitializerDynamo<any>;
     tableFullName: string;
     featureEntityValue: string;
   }) {

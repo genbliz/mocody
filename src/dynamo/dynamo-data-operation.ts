@@ -37,7 +37,7 @@ import { DynamoQueryScanProcessor } from "./dynamo-query-scan-processor";
 
 interface IOptions<T> {
   schemaDef: ISchemaMap;
-  dynamoDbInitializer: () => MocodyInitializerDynamo;
+  dynamoDbInitializer: () => MocodyInitializerDynamo<any>;
   dataKeyGenerator: () => string;
   featureEntityValue: string;
   secondaryIndexOptions: IMocodyIndexDefinition<T>[];
@@ -59,7 +59,7 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
   private readonly _mocody_sortKeyFieldName: keyof Pick<IModelBase, "featureEntity"> = "featureEntity";
   private readonly _mocody_featureEntity_Key_Value: { featureEntity: string };
   //
-  private readonly _mocody_dynamoDb: () => MocodyInitializerDynamo;
+  private readonly _mocody_dynamoDb: () => MocodyInitializerDynamo<any>;
   private readonly _mocody_dataKeyGenerator: () => string;
   private readonly _mocody_schema: ISchema;
   private readonly _mocody_tableFullName: string;

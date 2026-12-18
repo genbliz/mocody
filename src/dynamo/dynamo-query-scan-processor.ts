@@ -22,7 +22,7 @@ class DynamoQueryScanProcessorBase {
     featureEntityValue,
     tableFullName,
   }: {
-    dynamoDb: () => MocodyInitializerDynamo;
+    dynamoDb: () => MocodyInitializerDynamo<any>;
     evaluationLimit?: number;
     params: QueryCommandInput;
     resultLimit?: number | undefined | null;
@@ -71,7 +71,7 @@ class DynamoQueryScanProcessorBase {
     featureEntityValue,
     tableFullName,
   }: {
-    dynamoDb: () => MocodyInitializerDynamo;
+    dynamoDb: () => MocodyInitializerDynamo<any>;
     evaluationLimit?: number;
     params: QueryCommandInput;
     resultLimit?: number | undefined | null;
@@ -273,7 +273,7 @@ class DynamoQueryScanProcessorBase {
     lastKeyRawObject: Record<string, any>;
     current_partitionAndSortKey: [string, string];
     default_partitionAndSortKey: [string, string];
-    dynamo: MocodyInitializerDynamo;
+    dynamo: MocodyInitializerDynamo<any>;
     tableFullName: string;
     featureEntityValue: string;
   }) {
