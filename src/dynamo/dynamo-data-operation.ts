@@ -387,6 +387,8 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
 
     this._mocody_checkValidateStrictRequiredFields(validatedData);
 
+    const validatedData01 = this._mocody_formatTTL(validatedData);
+
     const query01: IMocodyQueryDefinition<IMocodyCoreEntityModel> = {
       [partitionKeyFieldName]: { $exists: true },
     };
@@ -400,8 +402,6 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
       queryDefs: query01,
       projectionFields: undefined,
     });
-
-    const validatedData01 = this._mocody_formatTTL(validatedData);
 
     const params: PutItemCommandInput = {
       TableName: tableFullName,

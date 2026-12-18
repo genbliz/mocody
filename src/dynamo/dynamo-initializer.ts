@@ -86,8 +86,6 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
   }
 
   async dynamo_pushReplicate_Create<Tk extends T>({ inputData, tableFullName }: { inputData: Tk; tableFullName: string }) {
-    const marshalled = MocodyUtil.marshallFromJson(inputData);
-
     const query01: IMocodyQueryDefinition<IMocodyCoreEntityModel> = {
       [DynamoCoreColumnStatic.id]: { $exists: false },
     };
@@ -101,7 +99,33 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
 
     const params: PutItemCommandInput = {
       TableName: tableFullName,
-      Item: marshalled,
+      Item: MocodyUtil.marshallFromJson(inputData),
+      ConditionExpression: filterExpression,
+      ExpressionAttributeNames: expressionAttributeNames,
+      ExpressionAttributeValues: expressionAttributeValues,
+    };
+
+    await this.dynamo_putItem(params);
+  }
+
+  async dynamo_pushReplicate_Update<Tk extends T>({ inputData, tableFullName }: { inputData: Tk; tableFullName: string }) {
+    const query01: IMocodyQueryDefinition<IMocodyCoreEntityModel> = {
+      [DynamoCoreColumnStatic.id]: { $exists: true },
+    };
+
+    const {
+      //
+      expressionAttributeNames,
+      expressionAttributeValues,
+      filterExpression,
+    } = DynamoFilterQueryOperation.processQueryFilter({
+      queryDefs: query01,
+      projectionFields: undefined,
+    });
+
+    const params: PutItemCommandInput = {
+      TableName: tableFullName,
+      Item: MocodyUtil.marshallFromJson(inputData),
       ConditionExpression: filterExpression,
       ExpressionAttributeNames: expressionAttributeNames,
       ExpressionAttributeValues: expressionAttributeValues,
