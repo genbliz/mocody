@@ -117,7 +117,7 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     dataId: string;
     tableFullName: string;
     featureEntityValue: string;
-  }) {
+  }): Promise<Tk | null> {
     const params: GetItemCommandInput = {
       TableName: tableFullName,
       Key: {
@@ -130,7 +130,6 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
 
     if (!result?.Item) return null;
     const item: any = MocodyUtil.unmarshallToJson(result.Item);
-
-    return item as Tk;
+    return item;
   }
 }

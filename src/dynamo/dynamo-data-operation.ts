@@ -345,7 +345,7 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
     dataId: string;
     updateData: Partial<T>;
     withCondition?: IMocodyFieldCondition<T> | undefined | null;
-  }) {
+  }): Promise<T> {
     const {
       //
       tableFullName,
@@ -361,6 +361,7 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
     if (!dataInDb?.[partitionKeyFieldName]) {
       throw MocodyErrorUtilsService.mocody_helper_createFriendlyError("Data does NOT exists");
     }
+
     if (dataInDb?.[sortKeyFieldName] !== featureEntityValue) {
       throw this._mocody_createGenericError("Record does not exists");
     }
@@ -411,8 +412,8 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
     };
 
     await this._mocody_dynamoInit().dynamo_putItem(params);
-    const result: T = validatedData;
-    return result;
+
+    return validatedData;
   }
 
   async mocody_prepareTransaction({
