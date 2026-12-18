@@ -37,7 +37,7 @@ type IModelBase = IMocodyCoreEntityModel;
 
 type IFullEntity<T> = IMocodyCoreEntityModel & T;
 
-export class CouchDataOperation<T> extends RepoModel<T> implements RepoModel<T> {
+export class CouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoModel<T> implements RepoModel<T> {
   private readonly _mocody_partitionKeyFieldName: keyof Pick<IModelBase, "id"> = "id";
   private readonly _mocody_sortKeyFieldName: keyof Pick<IModelBase, "featureEntity"> = "featureEntity";
   //

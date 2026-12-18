@@ -1,7 +1,11 @@
-import { MocodyUtil } from "./../helpers/mocody-utils";
-import { SettingDefaults } from "./../helpers/constants";
-import { UtilService } from "./../helpers/util-service";
-import { LoggingService } from "./../helpers/logging-service";
+import Joi from "joi";
+import type { Document, FindOptions, SortDirection, TransactionOptions } from "mongodb";
+import { ReadConcern, ReadPreference, WriteConcern } from "mongodb";
+import type { IMocodyCoreEntityModel } from "../core/base-schema";
+import { coreSchemaDefinition } from "../core/base-schema";
+import { getJoiValidationErrors, type ISchema, type ISchemaMap } from "../helpers/base-joi-helper";
+import { MocodyErrorUtilsService, MocodyGenericError } from "../helpers/errors";
+import { RepoModel } from "../model";
 import type {
   IMocodyFieldAliases,
   IMocodyFieldCondition,
@@ -12,17 +16,13 @@ import type {
   IMocodyQueryIndexOptionsNoPaging,
   IMocodyTransactionPrepare,
 } from "../type";
-import { RepoModel } from "../model";
-import Joi from "joi";
-import type { IMocodyCoreEntityModel } from "../core/base-schema";
-import { coreSchemaDefinition } from "../core/base-schema";
-import { MocodyErrorUtilsService, MocodyGenericError } from "../helpers/errors";
-import { getJoiValidationErrors, type ISchema, type ISchemaMap } from "../helpers/base-joi-helper";
-import type { MocodyInitializerMongo } from "./mongo-initializer";
+import { SettingDefaults } from "./../helpers/constants";
+import { LoggingService } from "./../helpers/logging-service";
+import { MocodyUtil } from "./../helpers/mocody-utils";
+import { UtilService } from "./../helpers/util-service";
 import { MongoFilterQueryOperation } from "./mongo-filter-query-operation";
+import type { MocodyInitializerMongo } from "./mongo-initializer";
 import { MongoManageTable } from "./mongo-table-manager";
-import type { Document, FindOptions, SortDirection, TransactionOptions } from "mongodb";
-import { ReadConcern, ReadPreference, WriteConcern } from "mongodb";
 
 interface IOptions<T> {
   schemaDef: ISchemaMap;
@@ -40,7 +40,7 @@ type IModelBase = IMocodyCoreEntityModel;
 type IFullEntity<T> = IMocodyCoreEntityModel & T;
 type IFullEntityNative<T> = IMocodyCoreEntityModel & { _id: string } & T;
 
-export class MongoDataOperation<T> extends RepoModel<T> implements RepoModel<T> {
+export class MongoDataOperation<T extends IMocodyCoreEntityModel> extends RepoModel<T> implements RepoModel<T> {
   private readonly _mocody_partitionKeyFieldName: keyof Pick<IModelBase, "id"> = "id";
   private readonly _mocody_sortKeyFieldName: keyof Pick<IModelBase, "featureEntity"> = "featureEntity";
   //

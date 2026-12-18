@@ -54,7 +54,7 @@ export interface IBulkDataDynamoDb {
 
 type IModelBase = IMocodyCoreEntityModel;
 
-export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T> {
+export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoModel<T> implements RepoModel<T> {
   private readonly _mocody_partitionKeyFieldName: keyof Pick<IModelBase, "id"> = "id";
   private readonly _mocody_sortKeyFieldName: keyof Pick<IModelBase, "featureEntity"> = "featureEntity";
   private readonly _mocody_featureEntity_Key_Value: { featureEntity: string };
