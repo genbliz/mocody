@@ -1,9 +1,9 @@
 // import { UtilService } from "../helpers/util-service";
 import type { GetItemCommandInput } from "@aws-sdk/client-dynamodb";
-import type { IMocodyPagingResult } from "../type";
-import { LoggingService } from "../helpers/logging-service";
-import type { MocodyInitializerDynamo } from "./dynamo-initializer";
 import type { ExecuteStatementCommandInput } from "@aws-sdk/lib-dynamodb";
+import { LoggingService } from "../helpers/logging-service";
+import type { IMocodyPagingResult } from "../type";
+import type { MocodyInitializerDynamo } from "./dynamo-initializer";
 
 interface IParamInput {
   subStatement: string[];
@@ -160,7 +160,7 @@ export class DynamoQueryPartiqlProcessor {
 
     while (hasNext) {
       try {
-        const { Items, LastEvaluatedKey, NextToken } = await dynamo.executeStatement(params01);
+        const { Items, LastEvaluatedKey, NextToken } = await dynamo.dynamo_executeStatement(params01);
 
         params01.NextToken = undefined;
 
@@ -309,7 +309,7 @@ export class DynamoQueryPartiqlProcessor {
         [sortKeyFieldName]: { S: featureEntityValue },
       },
     };
-    const result = await dynamo.getItem(params01);
+    const result = await dynamo.dynamo_getItem(params01);
 
     const obj01: Record<string, any> = {};
     if (result.Item && result.Item[partitionKeyFieldName]) {

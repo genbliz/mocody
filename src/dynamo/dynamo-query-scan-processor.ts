@@ -1,10 +1,10 @@
-import { UtilService } from "./../helpers/util-service";
 import type { GetItemCommandInput, QueryCommandInput } from "@aws-sdk/client-dynamodb";
 import { QueryCommand } from "@aws-sdk/client-dynamodb";
 import { marshall } from "@aws-sdk/util-dynamodb";
-import type { IMocodyPagingResult } from "../type";
 import { LoggingService } from "../helpers/logging-service";
 import { MocodyUtil } from "../helpers/mocody-utils";
+import type { IMocodyPagingResult } from "../type";
+import { UtilService } from "./../helpers/util-service";
 import type { MocodyInitializerDynamo } from "./dynamo-initializer";
 
 export class DynamoQueryScanProcessor {
@@ -320,7 +320,8 @@ export class DynamoQueryScanProcessor {
         [sortKeyFieldName]: { S: featureEntityValue },
       },
     };
-    const result = await dynamo.getItem(params01);
+
+    const result = await dynamo.dynamo_getItem(params01);
 
     const obj01: Record<string, any> = {};
     if (result.Item && result.Item[partitionKeyFieldName]) {

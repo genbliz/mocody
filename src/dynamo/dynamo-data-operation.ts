@@ -1,39 +1,39 @@
-import { UtilService } from "./../helpers/util-service";
+import type {
+  AttributeValue,
+  BatchGetItemCommandInput,
+  DeleteItemCommandInput,
+  GetItemCommandInput,
+  PutItemCommandInput,
+  QueryCommandInput,
+  TransactWriteItemsCommandInput,
+} from "@aws-sdk/client-dynamodb";
+import Joi from "joi";
+import type { IMocodyCoreEntityModel } from "../core/base-schema";
+import { coreSchemaDefinition } from "../core/base-schema";
+import { getJoiValidationErrors, type ISchema, type ISchemaMap } from "../helpers/base-joi-helper";
+import { LoggingService } from "../helpers/logging-service";
 import { MocodyUtil } from "../helpers/mocody-utils";
 import { RepoModel } from "../model";
 import type {
-  IMocodyIndexDefinition,
-  IMocodyFieldCondition,
-  IMocodyQueryIndexOptions,
-  IMocodyPagingResult,
-  IMocodyQueryIndexOptionsNoPaging,
-  IMocodyPreparedTransaction,
-  IMocodyTransactionPrepare,
-  IMocodyQueryDefinition,
   IMocodyFieldAliases,
+  IMocodyFieldCondition,
+  IMocodyIndexDefinition,
+  IMocodyPagingResult,
+  IMocodyPreparedTransaction,
+  IMocodyQueryDefinition,
+  IMocodyQueryIndexOptions,
+  IMocodyQueryIndexOptionsNoPaging,
+  IMocodyTransactionPrepare,
 } from "../type";
 import { MocodyErrorUtilsService, MocodyGenericError } from "./../helpers/errors";
-import type {
-  PutItemCommandInput,
-  DeleteItemCommandInput,
-  QueryCommandInput,
-  AttributeValue,
-  GetItemCommandInput,
-  TransactWriteItemsCommandInput,
-  BatchGetItemCommandInput,
-} from "@aws-sdk/client-dynamodb";
-import Joi from "joi";
-import { getJoiValidationErrors, type ISchema, type ISchemaMap } from "../helpers/base-joi-helper";
-import type { IMocodyCoreEntityModel } from "../core/base-schema";
-import { coreSchemaDefinition } from "../core/base-schema";
-import { DynamoManageTable } from "./dynamo-manage-table";
-import { LoggingService } from "../helpers/logging-service";
-import type { MocodyInitializerDynamo } from "./dynamo-initializer";
+import { UtilService } from "./../helpers/util-service";
 import { DynamoFilterQueryOperation } from "./dynamo-filter-query-operation";
-import { DynamoQueryScanProcessor } from "./dynamo-query-scan-processor";
-import { getDynamoRandomKeyOrHash } from "./dynamo-helper";
-import { DynamoQueryPartiqlProcessor } from "./dynamo-query-partiql-processor";
 import { DynamoFilterQueryPartiQlOperation } from "./dynamo-filter-query-partiql-operation";
+import { getDynamoRandomKeyOrHash } from "./dynamo-helper";
+import type { MocodyInitializerDynamo } from "./dynamo-initializer";
+import { DynamoManageTable } from "./dynamo-manage-table";
+import { DynamoQueryPartiqlProcessor } from "./dynamo-query-partiql-processor";
+import { DynamoQueryScanProcessor } from "./dynamo-query-scan-processor";
 
 interface IOptions<T> {
   schemaDef: ISchemaMap;
@@ -264,7 +264,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
         ExpressionAttributeValues: expressionAttributeValues,
       };
 
-      await this._mocody_dynamoInit().putItem(params);
+      await this._mocody_dynamoInit().dynamo_putItem(params);
       const result: T = { ...validatedData };
       return result;
     } catch (error: any) {
@@ -349,7 +349,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
         [sortKeyFieldName]: { S: featureEntityValue },
       },
     };
-    const result = await this._mocody_dynamoInit().getItem(params);
+    const result = await this._mocody_dynamoInit().dynamo_getItem(params);
     const item01 = result.Item as any;
     if (!item01) {
       return null;
@@ -411,8 +411,6 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
 
     this._mocody_checkValidateStrictRequiredFields(validatedData);
 
-    const validatedData01 = this._mocody_formatTTL(validatedData);
-
     const query01: IMocodyQueryDefinition<IMocodyCoreEntityModel> = {
       [partitionKeyFieldName]: { $exists: true },
     };
@@ -427,6 +425,8 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
       projectionFields: undefined,
     });
 
+    const validatedData01 = this._mocody_formatTTL(validatedData);
+
     const params: PutItemCommandInput = {
       TableName: tableFullName,
       Item: MocodyUtil.marshallFromJson(validatedData01),
@@ -434,7 +434,8 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
       ExpressionAttributeNames: expressionAttributeNames,
       ExpressionAttributeValues: expressionAttributeValues,
     };
-    await this._mocody_dynamoInit().putItem(params);
+
+    await this._mocody_dynamoInit().dynamo_putItem(params);
     const result: T = validatedData;
     return result;
   }
@@ -584,7 +585,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
         throw this._mocody_createGenericError("Invalid transaction kind");
       }
     }
-    await this._mocody_dynamoInit().transactWriteItems(transactData);
+    await this._mocody_dynamoInit().dynamo_transactWriteItems(transactData);
   }
 
   private _mocody_getProjectionFields<TProj = T>({
@@ -746,7 +747,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
 
     while (hasNext) {
       try {
-        const { Responses, UnprocessedKeys } = await dynamo.batchGetItem(params01);
+        const { Responses, UnprocessedKeys } = await dynamo.dynamo_batchGetItem(params01);
 
         if (Responses) {
           const itemListRaw = Responses[tableFullName];
@@ -1211,7 +1212,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
     };
 
     try {
-      await this._mocody_dynamoInit().deleteItem(params);
+      await this._mocody_dynamoInit().dynamo_deleteItem(params);
     } catch (err: any) {
       if (err && err.code === "ResourceNotFoundException") {
         throw MocodyErrorUtilsService.mocody_helper_createFriendlyError("Table not found");

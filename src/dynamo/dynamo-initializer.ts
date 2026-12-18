@@ -1,24 +1,24 @@
 import type {
-  DynamoDBClientConfig,
-  PutItemCommandInput,
-  GetItemCommandInput,
-  TransactWriteItemsCommandInput,
-  BatchWriteItemCommandInput,
   BatchGetItemCommandInput,
+  BatchWriteItemCommandInput,
   DeleteItemCommandInput,
+  DynamoDBClientConfig,
   ExecuteStatementCommandInput,
+  GetItemCommandInput,
+  PutItemCommandInput,
+  TransactWriteItemsCommandInput,
 } from "@aws-sdk/client-dynamodb";
 import {
-  DynamoDBClient,
-  PutItemCommand,
-  GetItemCommand,
-  TransactWriteItemsCommand,
-  BatchWriteItemCommand,
   BatchGetItemCommand,
+  BatchWriteItemCommand,
   DeleteItemCommand,
+  DynamoDBClient,
+  GetItemCommand,
+  PutItemCommand,
+  TransactWriteItemsCommand,
 } from "@aws-sdk/client-dynamodb";
 
-import { ExecuteStatementCommand, DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, ExecuteStatementCommand } from "@aws-sdk/lib-dynamodb";
 
 import throat from "throat";
 const concurrency = throat(1);
@@ -35,7 +35,14 @@ export class MocodyInitializerDynamo {
     return await concurrency(() => this.getInstanceBase());
   }
 
-  async executeStatement(param: ExecuteStatementCommandInput) {
+  private async getInstanceBase() {
+    if (!this.client) {
+      this.client = new DynamoDBClient(this._config);
+    }
+    return await Promise.resolve(this.client);
+  }
+
+  async dynamo_executeStatement(param: ExecuteStatementCommandInput) {
     const client = await this.getInstance();
     const docClient = DynamoDBDocumentClient.from(client);
     const command = new ExecuteStatementCommand(param);
@@ -43,40 +50,33 @@ export class MocodyInitializerDynamo {
     return response;
   }
 
-  async putItem(params: PutItemCommandInput) {
+  async dynamo_putItem(params: PutItemCommandInput) {
     const client = await this.getInstance();
     return await client.send(new PutItemCommand(params));
   }
 
-  async getItem(params: GetItemCommandInput) {
+  async dynamo_getItem(params: GetItemCommandInput) {
     const client = await this.getInstance();
     return await client.send(new GetItemCommand(params));
   }
 
-  async transactWriteItems(params: TransactWriteItemsCommandInput) {
+  async dynamo_transactWriteItems(params: TransactWriteItemsCommandInput) {
     const client = await this.getInstance();
     return await client.send(new TransactWriteItemsCommand(params));
   }
 
-  async batchWriteItem(params: BatchWriteItemCommandInput) {
+  async dynamo_batchWriteItem(params: BatchWriteItemCommandInput) {
     const client = await this.getInstance();
     return await client.send(new BatchWriteItemCommand(params));
   }
 
-  async batchGetItem(params: BatchGetItemCommandInput) {
+  async dynamo_batchGetItem(params: BatchGetItemCommandInput) {
     const client = await this.getInstance();
     return await client.send(new BatchGetItemCommand(params));
   }
 
-  async deleteItem(params: DeleteItemCommandInput) {
+  async dynamo_deleteItem(params: DeleteItemCommandInput) {
     const client = await this.getInstance();
     return await client.send(new DeleteItemCommand(params));
-  }
-
-  private async getInstanceBase() {
-    if (!this.client) {
-      this.client = new DynamoDBClient(this._config);
-    }
-    return await Promise.resolve(this.client);
   }
 }
