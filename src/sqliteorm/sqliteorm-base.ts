@@ -3,10 +3,11 @@ import type { IMocodyCoreEntityModel } from "../core/base-schema";
 import { MocodyErrorUtilsService, MocodyGenericError } from "../helpers/errors";
 import { LoggingService } from "../helpers/logging-service";
 import { UtilService } from "../helpers/util-service";
-import { compileMangoToSqlite, coreColumnsStatic } from "./sqliteorm-filter-query-operation";
+import { SqliteOrmCoreColumnsStatic } from "./sqliteorm-constants";
+import { compileMangoToSqlite } from "./sqliteorm-filter-query-operation";
 import type { ISqliteOrmMangoQuery, ISqliteOrmTransaction } from "./sqliteorm-types";
 
-const columnsArrayStatic = Object.values(coreColumnsStatic);
+const columnsArrayStatic = Object.values(SqliteOrmCoreColumnsStatic);
 
 type IOptions = {
   dbPath: string;
@@ -20,15 +21,15 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   readonly tableName: IOptions["tableName"];
 
   private readonly queriableCoreFields: string[] = columnsArrayStatic.filter((f) => {
-    return f !== coreColumnsStatic.tbl_additional_items_content;
+    return f !== SqliteOrmCoreColumnsStatic.tbl_additional_items_content;
   });
 
   private readonly coreFields = [...columnsArrayStatic];
 
   private readonly internalIndexes = {
-    [coreColumnsStatic.dangerouslyExpireAt]: {
-      indexName: `${coreColumnsStatic.dangerouslyExpireAt}_index`,
-      fields: [coreColumnsStatic.dangerouslyExpireAt],
+    [SqliteOrmCoreColumnsStatic.dangerouslyExpireAt]: {
+      indexName: `${SqliteOrmCoreColumnsStatic.dangerouslyExpireAt}_index`,
+      fields: [SqliteOrmCoreColumnsStatic.dangerouslyExpireAt],
     },
   };
 
@@ -46,12 +47,12 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   private createTable() {
     const sql = [
       //
-      `${coreColumnsStatic._compositeId} TEXT PRIMARY KEY`,
-      `${coreColumnsStatic.id} TEXT NOT NULL`,
-      `${coreColumnsStatic.featureEntity} TEXT NOT NULL`,
-      `${coreColumnsStatic.dangerouslyExpireAt} TEXT`,
-      `${coreColumnsStatic.dangerouslyExpireAtTTL} TEXT`,
-      `${coreColumnsStatic.tbl_additional_items_content} TEXT NOT NULL CHECK (json_valid(${coreColumnsStatic.tbl_additional_items_content}))`,
+      `${SqliteOrmCoreColumnsStatic._compositeId} TEXT PRIMARY KEY`,
+      `${SqliteOrmCoreColumnsStatic.id} TEXT NOT NULL`,
+      `${SqliteOrmCoreColumnsStatic.featureEntity} TEXT NOT NULL`,
+      `${SqliteOrmCoreColumnsStatic.dangerouslyExpireAt} TEXT`,
+      `${SqliteOrmCoreColumnsStatic.dangerouslyExpireAtTTL} TEXT`,
+      `${SqliteOrmCoreColumnsStatic.tbl_additional_items_content} TEXT NOT NULL CHECK (json_valid(${SqliteOrmCoreColumnsStatic.tbl_additional_items_content}))`,
     ].join(",\n");
     this.dbInstance.exec(`CREATE TABLE IF NOT EXISTS ${this.tableName} (${sql})`);
   }
@@ -61,14 +62,14 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       const nowDate = new Date().toISOString();
 
       const indexName01 = this.composeFullNameOfIndex({
-        indexName: this.internalIndexes[coreColumnsStatic.dangerouslyExpireAt].indexName,
+        indexName: this.internalIndexes[SqliteOrmCoreColumnsStatic.dangerouslyExpireAt].indexName,
       });
 
       const sql01 = [
-        `SELECT ${coreColumnsStatic._compositeId}`,
+        `SELECT ${SqliteOrmCoreColumnsStatic._compositeId}`,
         `FROM ${this.tableName} INDEXED BY ${indexName01}`,
-        `WHERE ${coreColumnsStatic.dangerouslyExpireAt} > ?`,
-        `AND ${coreColumnsStatic.dangerouslyExpireAt} <= ?`,
+        `WHERE ${SqliteOrmCoreColumnsStatic.dangerouslyExpireAt} > ?`,
+        `AND ${SqliteOrmCoreColumnsStatic.dangerouslyExpireAt} <= ?`,
         `LIMIT ${limit || 500}`,
       ];
 
@@ -77,7 +78,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       const sql = [
         //
         `DELETE FROM ${this.tableName}`,
-        `WHERE ${coreColumnsStatic._compositeId} IN (${sqlSub})`,
+        `WHERE ${SqliteOrmCoreColumnsStatic._compositeId} IN (${sqlSub})`,
       ].join(" ");
 
       const changesData = await this.prepare_run({
@@ -142,7 +143,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
         const hasCol = await this.hasColumn({ field });
 
         if (!hasCol) {
-          const columnPath = `json_extract(${coreColumnsStatic.tbl_additional_items_content}, '$.${field}')`;
+          const columnPath = `json_extract(${SqliteOrmCoreColumnsStatic.tbl_additional_items_content}, '$.${field}')`;
 
           const sqlVirtual = [
             //
@@ -315,13 +316,13 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       featureEntity: result01.featureEntity,
       dangerouslyExpireAt: result01.dangerouslyExpireAt || undefined,
       dangerouslyExpireAtTTL: result01.dangerouslyExpireAtTTL || undefined,
-      [coreColumnsStatic._compositeId]: undefined,
-      [coreColumnsStatic.tbl_additional_items_content]: undefined,
+      [SqliteOrmCoreColumnsStatic._compositeId]: undefined,
+      [SqliteOrmCoreColumnsStatic.tbl_additional_items_content]: undefined,
     });
   }
 
   private streadDataOutputBase(result: Record<string, SQLOutputValue>) {
-    const item01 = result[coreColumnsStatic.tbl_additional_items_content];
+    const item01 = result[SqliteOrmCoreColumnsStatic.tbl_additional_items_content];
 
     const values01 = (() => {
       if (!item01) return null;
@@ -334,22 +335,22 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     if (!values01) {
       return {
         ...result,
-        _compositeId: result[coreColumnsStatic._compositeId],
-        id: result[coreColumnsStatic.id],
-        featureEntity: result[coreColumnsStatic.featureEntity],
-        dangerouslyExpireAt: result[coreColumnsStatic.dangerouslyExpireAt],
-        dangerouslyExpireAtTTL: result[coreColumnsStatic.dangerouslyExpireAtTTL],
-        [coreColumnsStatic.tbl_additional_items_content]: undefined,
+        _compositeId: result[SqliteOrmCoreColumnsStatic._compositeId],
+        id: result[SqliteOrmCoreColumnsStatic.id],
+        featureEntity: result[SqliteOrmCoreColumnsStatic.featureEntity],
+        dangerouslyExpireAt: result[SqliteOrmCoreColumnsStatic.dangerouslyExpireAt],
+        dangerouslyExpireAtTTL: result[SqliteOrmCoreColumnsStatic.dangerouslyExpireAtTTL],
+        [SqliteOrmCoreColumnsStatic.tbl_additional_items_content]: undefined,
       };
     }
 
     return {
-      _compositeId: result[coreColumnsStatic._compositeId],
-      id: result[coreColumnsStatic.id],
-      featureEntity: result[coreColumnsStatic.featureEntity],
-      dangerouslyExpireAt: result[coreColumnsStatic.dangerouslyExpireAt],
-      dangerouslyExpireAtTTL: result[coreColumnsStatic.dangerouslyExpireAtTTL],
-      [coreColumnsStatic.tbl_additional_items_content]: values01,
+      _compositeId: result[SqliteOrmCoreColumnsStatic._compositeId],
+      id: result[SqliteOrmCoreColumnsStatic.id],
+      featureEntity: result[SqliteOrmCoreColumnsStatic.featureEntity],
+      dangerouslyExpireAt: result[SqliteOrmCoreColumnsStatic.dangerouslyExpireAt],
+      dangerouslyExpireAtTTL: result[SqliteOrmCoreColumnsStatic.dangerouslyExpireAtTTL],
+      [SqliteOrmCoreColumnsStatic.tbl_additional_items_content]: values01,
     };
   }
 
@@ -366,7 +367,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const fields01 = this.prepareProjection({
       fields,
-      itemsPath: coreColumnsStatic.tbl_additional_items_content,
+      itemsPath: SqliteOrmCoreColumnsStatic.tbl_additional_items_content,
     });
 
     const compositeId = this.composeNativeId({ dataId, featureEntity });
@@ -375,8 +376,8 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       //
       `SELECT ${fields01}`,
       `FROM "${this.tableName}"`,
-      `WHERE ${coreColumnsStatic._compositeId} = ?`,
-      `AND ${coreColumnsStatic.featureEntity} = ?`,
+      `WHERE ${SqliteOrmCoreColumnsStatic._compositeId} = ?`,
+      `AND ${SqliteOrmCoreColumnsStatic.featureEntity} = ?`,
     ].join(" ");
 
     const result = await this.prepare_get({
@@ -444,28 +445,28 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       const { id, featureEntity, ...updateData01 } = this.toPlainObject(updateData);
       delete updateData01.dangerouslyExpireAt;
       delete updateData01.dangerouslyExpireAtTTL;
-      delete updateData01[coreColumnsStatic._compositeId];
-      sql.push(`SET ${coreColumnsStatic.tbl_additional_items_content} = json(?)`);
+      delete updateData01[SqliteOrmCoreColumnsStatic._compositeId];
+      sql.push(`SET ${SqliteOrmCoreColumnsStatic.tbl_additional_items_content} = json(?)`);
       params.push(JSON.stringify(updateData01));
     }
 
     if (updateData02.dangerouslyExpireAtTTL) {
-      sql.push(`, ${coreColumnsStatic.dangerouslyExpireAtTTL} = ?`);
+      sql.push(`, ${SqliteOrmCoreColumnsStatic.dangerouslyExpireAtTTL} = ?`);
       params.push(updateData02.dangerouslyExpireAtTTL.toString());
     }
 
     if (updateData02.dangerouslyExpireAt) {
-      sql.push(`, ${coreColumnsStatic.dangerouslyExpireAt} = ?`);
+      sql.push(`, ${SqliteOrmCoreColumnsStatic.dangerouslyExpireAt} = ?`);
       params.push(updateData02.dangerouslyExpireAt.toString());
     }
 
     {
-      sql.push(`WHERE ${coreColumnsStatic._compositeId} = ?`);
+      sql.push(`WHERE ${SqliteOrmCoreColumnsStatic._compositeId} = ?`);
       params.push(compositeId);
     }
 
     {
-      sql.push(`AND ${coreColumnsStatic.featureEntity} = ?`);
+      sql.push(`AND ${SqliteOrmCoreColumnsStatic.featureEntity} = ?`);
       params.push(featureEntity);
     }
 
@@ -486,15 +487,15 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const fields01 = this.prepareProjection({
       fields,
-      itemsPath: coreColumnsStatic.tbl_additional_items_content,
+      itemsPath: SqliteOrmCoreColumnsStatic.tbl_additional_items_content,
     });
 
     const sql = [
       //
       `SELECT ${fields01}`,
       `FROM "${this.tableName}"`,
-      `WHERE ${coreColumnsStatic._compositeId} IN (${placeholders})`,
-      `AND ${coreColumnsStatic.featureEntity} = ?`,
+      `WHERE ${SqliteOrmCoreColumnsStatic._compositeId} IN (${placeholders})`,
+      `AND ${SqliteOrmCoreColumnsStatic.featureEntity} = ?`,
     ].join(" ");
 
     LoggingService.logAsString({ "@getByIds": true, sql, params: dataIdsParams });
@@ -535,7 +536,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const fields01 = this.prepareProjection({
       fields: mangoQuery.fields,
-      itemsPath: coreColumnsStatic.tbl_additional_items_content,
+      itemsPath: SqliteOrmCoreColumnsStatic.tbl_additional_items_content,
     });
 
     const sql01 = [
@@ -603,12 +604,12 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const coreFields = [
       //
-      `${coreColumnsStatic._compositeId}`,
-      `${coreColumnsStatic.id}`,
-      `${coreColumnsStatic.featureEntity}`,
-      `${coreColumnsStatic.dangerouslyExpireAt}`,
-      `${coreColumnsStatic.dangerouslyExpireAtTTL}`,
-      `${coreColumnsStatic.tbl_additional_items_content}`,
+      `${SqliteOrmCoreColumnsStatic._compositeId}`,
+      `${SqliteOrmCoreColumnsStatic.id}`,
+      `${SqliteOrmCoreColumnsStatic.featureEntity}`,
+      `${SqliteOrmCoreColumnsStatic.dangerouslyExpireAt}`,
+      `${SqliteOrmCoreColumnsStatic.dangerouslyExpireAtTTL}`,
+      `${SqliteOrmCoreColumnsStatic.tbl_additional_items_content}`,
     ];
 
     const sql = [
@@ -674,8 +675,8 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     const sql = [
       //
       `DELETE FROM "${this.tableName}"`,
-      `WHERE ${coreColumnsStatic._compositeId} = ?`,
-      `AND ${coreColumnsStatic.featureEntity} = ?`,
+      `WHERE ${SqliteOrmCoreColumnsStatic._compositeId} = ?`,
+      `AND ${SqliteOrmCoreColumnsStatic.featureEntity} = ?`,
     ].join(" ");
 
     return {

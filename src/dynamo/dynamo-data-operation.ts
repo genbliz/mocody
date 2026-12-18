@@ -2,7 +2,6 @@ import type {
   AttributeValue,
   BatchGetItemCommandInput,
   DeleteItemCommandInput,
-  GetItemCommandInput,
   PutItemCommandInput,
   QueryCommandInput,
   TransactWriteItemsCommandInput,
@@ -27,6 +26,7 @@ import type {
 } from "../type";
 import { MocodyErrorUtilsService, MocodyGenericError } from "./../helpers/errors";
 import { UtilService } from "./../helpers/util-service";
+import { DynamoCoreColumnStatic } from "./dynamo-constants";
 import { DynamoFilterQueryOperation } from "./dynamo-filter-query-operation";
 import { DynamoFilterQueryPartiQlOperation } from "./dynamo-filter-query-partiql-operation";
 import { getDynamoRandomKeyOrHash } from "./dynamo-helper";
@@ -55,8 +55,8 @@ export interface IBulkDataDynamoDb {
 type IModelBase = IMocodyCoreEntityModel;
 
 export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoModel<T> implements RepoModel<T> {
-  private readonly _mocody_partitionKeyFieldName: keyof Pick<IModelBase, "id"> = "id";
-  private readonly _mocody_sortKeyFieldName: keyof Pick<IModelBase, "featureEntity"> = "featureEntity";
+  private readonly _mocody_partitionKeyFieldName: keyof Pick<IModelBase, "id"> = DynamoCoreColumnStatic.id;
+  private readonly _mocody_sortKeyFieldName: keyof Pick<IModelBase, "featureEntity"> = DynamoCoreColumnStatic.featureEntity;
   private readonly _mocody_featureEntity_Key_Value: { featureEntity: string };
   //
   private readonly _mocody_dynamoDb: () => MocodyInitializerDynamo<any>;
@@ -317,31 +317,20 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
     dataId: string;
     withCondition?: IMocodyFieldCondition<T> | undefined | null;
   }): Promise<T | null> {
-    const {
-      //
-      partitionKeyFieldName,
-      sortKeyFieldName,
-      featureEntityValue,
-      tableFullName,
-    } = this._mocody_getLocalVariables();
+    const { featureEntityValue, tableFullName } = this._mocody_getLocalVariables();
 
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({
       QueryGetOnePartitionKey: dataId,
       QueryGetOneSortKey: featureEntityValue,
     });
 
-    const params: GetItemCommandInput = {
-      TableName: tableFullName,
-      Key: {
-        [partitionKeyFieldName]: { S: dataId },
-        [sortKeyFieldName]: { S: featureEntityValue },
-      },
-    };
+    const item = await this._mocody_dynamoInit().dynamo_findOne<T>({
+      dataId,
+      featureEntityValue,
+      tableFullName,
+    });
 
-    const result = await this._mocody_dynamoInit().dynamo_getItem(params);
-
-    if (!result?.Item) return null;
-    const item: any = MocodyUtil.unmarshallToJson(result.Item);
+    if (!item?.id) return null;
 
     const isPassed = this._mocody_withConditionPassed({ withCondition, item });
     if (!isPassed) return null;

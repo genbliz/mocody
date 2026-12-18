@@ -23,6 +23,9 @@ import { DynamoDBDocumentClient, ExecuteStatementCommand } from "@aws-sdk/lib-dy
 import throat from "throat";
 import type { IMocodyCoreEntityModel } from "../core/base-schema";
 import { MocodyUtil } from "../helpers/mocody-utils";
+import type { IMocodyQueryDefinition } from "../type";
+import { DynamoCoreColumnStatic } from "./dynamo-constants";
+import { DynamoFilterQueryOperation } from "./dynamo-filter-query-operation";
 const concurrency = throat(1);
 
 export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
@@ -82,15 +85,52 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     return await client.send(new DeleteItemCommand(params));
   }
 
-  async dynamo_pushReplicate_Create<Tk extends T>(inputData: Tk, tableFullName: string) {
+  async dynamo_pushReplicate_Create<Tk extends T>({ inputData, tableFullName }: { inputData: Tk; tableFullName: string }) {
     const marshalled = MocodyUtil.marshallFromJson(inputData);
+
+    const query01: IMocodyQueryDefinition<IMocodyCoreEntityModel> = {
+      [DynamoCoreColumnStatic.id]: { $exists: false },
+    };
+
+    const {
+      //
+      expressionAttributeNames,
+      expressionAttributeValues,
+      filterExpression,
+    } = DynamoFilterQueryOperation.processQueryFilter({ queryDefs: query01, projectionFields: undefined });
+
     const params: PutItemCommandInput = {
       TableName: tableFullName,
       Item: marshalled,
-      // ConditionExpression: filterExpression,
-      // ExpressionAttributeNames: expressionAttributeNames,
-      // ExpressionAttributeValues: expressionAttributeValues,
+      ConditionExpression: filterExpression,
+      ExpressionAttributeNames: expressionAttributeNames,
+      ExpressionAttributeValues: expressionAttributeValues,
     };
     await this.dynamo_putItem(params);
+  }
+
+  async dynamo_findOne<Tk extends T>({
+    dataId,
+    tableFullName,
+    featureEntityValue,
+  }: {
+    dataId: string;
+    tableFullName: string;
+    featureEntityValue: string;
+  }) {
+    const params: GetItemCommandInput = {
+      TableName: tableFullName,
+      Key: {
+        [DynamoCoreColumnStatic.id]: { S: dataId },
+        [DynamoCoreColumnStatic.featureEntity]: { S: featureEntityValue },
+      },
+    };
+
+    const result = await this.dynamo_getItem(params);
+
+    if (!result?.Item) return null;
+    const item: any = MocodyUtil.unmarshallToJson(result.Item);
+
+    return item as Tk;
   }
 }
