@@ -236,9 +236,8 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
     return fullData;
   }
 
-  async mocody_createOne({ data }: { data: T }) {
+  async mocody_createOne({ data }: { data: T }): Promise<T> {
     const { tableFullName, partitionKeyFieldName } = this._mocody_getLocalVariables();
-
     try {
       const { marshalled, validatedData } = await this._mocody_validateReady({ data });
 
@@ -251,10 +250,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
         expressionAttributeNames,
         expressionAttributeValues,
         filterExpression,
-      } = this._mocody_queryFilter.processQueryFilter({
-        queryDefs: query01,
-        projectionFields: undefined,
-      });
+      } = this._mocody_queryFilter.processQueryFilter({ queryDefs: query01, projectionFields: undefined });
 
       const params: PutItemCommandInput = {
         TableName: tableFullName,
@@ -265,8 +261,8 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
       };
 
       await this._mocody_dynamoInit().dynamo_putItem(params);
-      const result: T = { ...validatedData };
-      return result;
+
+      return validatedData;
     } catch (error: any) {
       if (error?.name === "ConditionalCheckFailedException") {
         throw MocodyErrorUtilsService.mocody_helper_createFriendlyError(`Field, ${partitionKeyFieldName} already exists`);
@@ -349,16 +345,14 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
         [sortKeyFieldName]: { S: featureEntityValue },
       },
     };
+
     const result = await this._mocody_dynamoInit().dynamo_getItem(params);
-    const item01 = result.Item as any;
-    if (!item01) {
-      return null;
-    }
-    const item: any = MocodyUtil.unmarshallToJson(item01);
+
+    if (!result?.Item) return null;
+    const item: any = MocodyUtil.unmarshallToJson(result.Item);
+
     const isPassed = this._mocody_withConditionPassed({ withCondition, item });
-    if (!isPassed) {
-      return null;
-    }
+    if (!isPassed) return null;
     return item;
   }
 

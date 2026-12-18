@@ -1,7 +1,7 @@
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
+import type { IMocodyFieldAliases } from "../type";
 import { MocodyErrorUtilsService } from "./errors";
 import { UtilService } from "./util-service";
-import type { IMocodyFieldAliases } from "../type";
 
 class MocodyUtilBase {
   marshallFromJson(jsonData: Record<string, any>) {

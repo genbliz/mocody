@@ -21,6 +21,7 @@ import {
 import { DynamoDBDocumentClient, ExecuteStatementCommand } from "@aws-sdk/lib-dynamodb";
 
 import throat from "throat";
+import { MocodyUtil } from "../helpers/mocody-utils";
 const concurrency = throat(1);
 
 export class MocodyInitializerDynamo {
@@ -78,5 +79,17 @@ export class MocodyInitializerDynamo {
   async dynamo_deleteItem(params: DeleteItemCommandInput) {
     const client = await this.getInstance();
     return await client.send(new DeleteItemCommand(params));
+  }
+
+  async dynamo_pushReplicate_Create(inputData: Record<string, any>, tableFullName: string) {
+    const marshalled = MocodyUtil.marshallFromJson(inputData);
+    const params: PutItemCommandInput = {
+      TableName: tableFullName,
+      Item: marshalled,
+      // ConditionExpression: filterExpression,
+      // ExpressionAttributeNames: expressionAttributeNames,
+      // ExpressionAttributeValues: expressionAttributeValues,
+    };
+    await this.dynamo_putItem(params);
   }
 }
