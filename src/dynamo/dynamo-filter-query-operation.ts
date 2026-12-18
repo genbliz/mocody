@@ -1,8 +1,8 @@
-import { QueryValidatorCheck } from "./../helpers/query-validator";
+import { MocodyErrorUtilsService } from "../helpers/errors";
 import { LoggingService } from "../helpers/logging-service";
 import { UtilService } from "../helpers/util-service";
 import type { IMocodyKeyConditionParams, IMocodyQueryConditionParams, IMocodyQueryDefinition, IQueryNestedArray } from "../type";
-import { MocodyErrorUtilsService } from "../helpers/errors";
+import { QueryValidatorCheck } from "./../helpers/query-validator";
 import { QueryConditionBuilder, getDynamoRandomKeyOrHash } from "./dynamo-helper";
 
 // https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.OperatorsAndFunctions.html
@@ -40,9 +40,13 @@ const QUERY_CONDITION_MAP_NESTED = {
   $nin: "",
 } as const;
 
-const QUERY_CONDITION_MAP_FULL = { ...KEY_CONDITION_MAP, ...QUERY_CONDITION_MAP_PART } as const;
+const QUERY_CONDITION_MAP_FULL = {
+  ...KEY_CONDITION_MAP,
+  ...QUERY_CONDITION_MAP_PART,
+} as const;
 
 type IDictionaryAttr = { [key: string]: any };
+
 type IQueryConditions = {
   xExpressionAttributeValues: IDictionaryAttr;
   xExpressionAttributeNames: IDictionaryAttr;
@@ -56,7 +60,7 @@ function hasQueryConditionValue(key: string) {
   return false;
 }
 
-export class DynamoFilterQueryOperation {
+class DynamoFilterQueryOperationBase {
   private operation__filterFieldExist({ fieldName }: { fieldName: string }) {
     const builder = new QueryConditionBuilder();
     const hashedFieldName = builder.addName(fieldName);
@@ -803,24 +807,4 @@ export class DynamoFilterQueryOperation {
   }
 }
 
-// const result01 = new DynamoFilterQueryOperation().processQueryFilter({
-//   projectionFields: [],
-//   queryDefs: {
-//     $or: [
-//       {
-//         category: "syrup",
-//         strength: "500mg",
-//         name: "paracetamol",
-//       },
-//       {
-//         category: "syrup".toLowerCase().trim(),
-//         strength: "500mg".toLowerCase().trim(),
-//         name: "paracetamol".toLowerCase().trim(),
-//       },
-//     ],
-//   },
-// });
-
-// console.log({ result01 });
-
-// npx tsx src\dynamo\dynamo-filter-query-operation.ts
+export const DynamoFilterQueryOperation = new DynamoFilterQueryOperationBase();

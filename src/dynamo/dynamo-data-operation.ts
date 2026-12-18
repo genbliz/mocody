@@ -66,8 +66,6 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
   private readonly _mocody_strictRequiredFields: string[];
   private readonly _mocody_featureEntityValue: string;
   private readonly _mocody_secondaryIndexOptions: IMocodyIndexDefinition<T>[];
-  private readonly _mocody_queryFilter: DynamoFilterQueryOperation;
-  private readonly _mocody_queryPartiQlFilter: DynamoFilterQueryPartiQlOperation;
   //
   private readonly _mocody_queryScanProcessor: DynamoQueryScanProcessor;
   private readonly _mocody_queryPartiQlProcessor: DynamoQueryPartiqlProcessor;
@@ -94,8 +92,6 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
     this._mocody_featureEntityValue = featureEntityValue;
     this._mocody_secondaryIndexOptions = secondaryIndexOptions;
     this._mocody_strictRequiredFields = strictRequiredFields as string[];
-    this._mocody_queryFilter = new DynamoFilterQueryOperation();
-    this._mocody_queryPartiQlFilter = new DynamoFilterQueryPartiQlOperation();
     this._mocody_queryScanProcessor = new DynamoQueryScanProcessor();
     this._mocody_queryPartiQlProcessor = new DynamoQueryPartiqlProcessor();
     this._mocody_featureEntity_Key_Value = { featureEntity: featureEntityValue };
@@ -250,7 +246,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
         expressionAttributeNames,
         expressionAttributeValues,
         filterExpression,
-      } = this._mocody_queryFilter.processQueryFilter({ queryDefs: query01, projectionFields: undefined });
+      } = DynamoFilterQueryOperation.processQueryFilter({ queryDefs: query01, projectionFields: undefined });
 
       const params: PutItemCommandInput = {
         TableName: tableFullName,
@@ -414,7 +410,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
       expressionAttributeNames,
       expressionAttributeValues,
       filterExpression,
-    } = this._mocody_queryFilter.processQueryFilter({
+    } = DynamoFilterQueryOperation.processQueryFilter({
       queryDefs: query01,
       projectionFields: undefined,
     });
@@ -468,6 +464,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
         };
 
         const { validatedData } = await this._mocody_allHelpValidateGetValue(fullData);
+
         this._mocody_checkValidateStrictRequiredFields(validatedData);
 
         const validatedData01 = this._mocody_formatTTL(validatedData);
@@ -513,7 +510,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
           expressionAttributeNames,
           expressionAttributeValues,
           filterExpression,
-        } = this._mocody_queryFilter.processQueryFilter({
+        } = DynamoFilterQueryOperation.processQueryFilter({
           queryDefs: query01,
           projectionFields: undefined,
         });
@@ -537,7 +534,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
           expressionAttributeNames,
           expressionAttributeValues,
           filterExpression,
-        } = this._mocody_queryFilter.processQueryFilter({
+        } = DynamoFilterQueryOperation.processQueryFilter({
           queryDefs: query01,
           projectionFields: undefined,
         });
@@ -561,7 +558,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
           expressionAttributeNames,
           expressionAttributeValues,
           filterExpression,
-        } = this._mocody_queryFilter.processQueryFilter({
+        } = DynamoFilterQueryOperation.processQueryFilter({
           queryDefs: query01,
           projectionFields: undefined,
         });
@@ -947,7 +944,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
       }
     }
 
-    const mainFilter = this._mocody_queryFilter.processQueryFilter({
+    const mainFilter = DynamoFilterQueryOperation.processQueryFilter({
       queryDefs: partitionSortKeyQuery,
       projectionFields,
     });
@@ -957,7 +954,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
     let otherExpressionAttributeNames: any;
 
     if (paramOption01.query) {
-      const otherFilter = this._mocody_queryFilter.processQueryFilter({
+      const otherFilter = DynamoFilterQueryOperation.processQueryFilter({
         queryDefs: paramOption01.query,
         projectionFields: null,
       });
@@ -1123,7 +1120,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
     const subStatement: string[] = [];
     const subParameter: any[] = [];
 
-    const sortFilter = this._mocody_queryPartiQlFilter.processQueryFilter({
+    const sortFilter = DynamoFilterQueryPartiQlOperation.processQueryFilter({
       queryDefs: partitionSortKeyQuery,
     });
 
@@ -1135,7 +1132,7 @@ export class DynamoDataOperation<T> extends RepoModel<T> implements RepoModel<T>
     }
 
     if (paramOption01.query) {
-      const otherFilter = this._mocody_queryPartiQlFilter.processQueryFilter({
+      const otherFilter = DynamoFilterQueryPartiQlOperation.processQueryFilter({
         queryDefs: paramOption01.query,
       });
 
