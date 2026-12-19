@@ -33,11 +33,11 @@ const concurrency = throat(1);
 type IOptions<T = any> = {
   dynamoClientConfig: DynamoDBClientConfig;
   syncCallbackConfig?: {
-    recordCreated?: (data: T) => Promise<void>;
-    recordUpdated?: (data: T) => Promise<void>;
-    recordDeleted?: (data: T) => Promise<void>;
-    recordFind?: (data: T[]) => Promise<void>;
-    recordFindOne?: (data: T) => Promise<void>;
+    recordCreated?: (data: any) => Promise<void>;
+    recordUpdated?: (data: any) => Promise<void>;
+    recordDeleted?: (data: any) => Promise<void>;
+    recordFind?: (data: any[]) => Promise<void>;
+    recordFindOne?: (data: any) => Promise<void>;
   };
   indexes?: { indexName: string; fields: string[] }[];
 };
@@ -69,12 +69,12 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     return response;
   }
 
-  async dynamo_putItem(params: PutItemCommandInput) {
+  private async dynamo_putItem(params: PutItemCommandInput) {
     const client = await this.getInstance();
     return await client.send(new PutItemCommand(params));
   }
 
-  async dynamo_getItem(params: GetItemCommandInput) {
+  async dynamo_getItem_raw(params: GetItemCommandInput) {
     const client = await this.getInstance();
     return await client.send(new GetItemCommand(params));
   }
@@ -94,7 +94,7 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     return await client.send(new BatchGetItemCommand(params));
   }
 
-  async dynamo_deleteItem(params: DeleteItemCommandInput) {
+  private async dynamo_deleteItem(params: DeleteItemCommandInput) {
     const client = await this.getInstance();
     return await client.send(new DeleteItemCommand(params));
   }
@@ -123,12 +123,12 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     return inputData;
   }
 
-  async dynamo_Create<Tk extends T>({ inputData, tableFullName }: { inputData: Tk; tableFullName: string }) {
-    const data01 = await this.dynamo_CreateBase({ inputData, tableFullName });
+  async dynamo_Create(params: Parameters<typeof this.dynamo_CreateBase>[number]) {
+    const data01 = await this.dynamo_CreateBase<T>(params);
 
     if (typeof this.baseConfig.syncCallbackConfig?.recordCreated === "function") {
       try {
-        await this.baseConfig.syncCallbackConfig.recordCreated(inputData);
+        await this.baseConfig.syncCallbackConfig.recordCreated(data01);
       } catch (error) {
         LoggingService.error(error);
       }
@@ -136,8 +136,8 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     return data01;
   }
 
-  async dynamo_pushReplicate_Create<Tk extends T>({ inputData, tableFullName }: { inputData: Tk; tableFullName: string }) {
-    const data01 = await this.dynamo_CreateBase({ inputData, tableFullName });
+  async dynamo_pushReplicate_Create(params: Parameters<typeof this.dynamo_CreateBase>[number]) {
+    const data01 = await this.dynamo_CreateBase<T>(params);
     return data01;
   }
 
@@ -184,24 +184,12 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     return inputData;
   }
 
-  async dynamo_Update<Tk extends T>({
-    inputData,
-    tableFullName,
-    withEqualityCondition,
-  }: {
-    inputData: Tk;
-    tableFullName: string;
-    withEqualityCondition?: IMocodyFieldCondition<Tk> | undefined | null;
-  }) {
-    const data01 = await this.dynamo_UpdateBase({
-      inputData,
-      tableFullName,
-      withEqualityCondition,
-    });
+  async dynamo_Update(params: Parameters<typeof this.dynamo_UpdateBase>[number]) {
+    const data01 = await this.dynamo_UpdateBase<T>(params);
 
     if (typeof this.baseConfig.syncCallbackConfig?.recordUpdated === "function") {
       try {
-        await this.baseConfig.syncCallbackConfig.recordUpdated(inputData);
+        await this.baseConfig.syncCallbackConfig.recordUpdated(data01);
       } catch (error) {
         LoggingService.error(error);
       }
@@ -209,20 +197,8 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     return data01;
   }
 
-  async dynamo_pushReplicate_Update<Tk extends T>({
-    inputData,
-    tableFullName,
-    withEqualityCondition,
-  }: {
-    inputData: Tk;
-    tableFullName: string;
-    withEqualityCondition?: IMocodyFieldCondition<Tk> | undefined | null;
-  }) {
-    const data01 = await this.dynamo_UpdateBase({
-      inputData,
-      tableFullName,
-      withEqualityCondition,
-    });
+  async dynamo_pushReplicate_Update(params: Parameters<typeof this.dynamo_UpdateBase>[number]) {
+    const data01 = await this.dynamo_UpdateBase<T>(params);
     return data01;
   }
 
@@ -245,7 +221,7 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
       },
     };
 
-    const result = await this.dynamo_getItem(params);
+    const result = await this.dynamo_getItem_raw(params);
 
     if (!result?.Item) return null;
 
@@ -269,7 +245,7 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     return item;
   }
 
-  async dynamo_deleteById<T>({
+  private async dynamo_deleteByIdBase<T>({
     dataId,
     withCondition,
     tableFullName,
@@ -312,5 +288,23 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
       }
     }
     return dataExist;
+  }
+
+  async dynamo_deleteById<T>(params: Parameters<typeof this.dynamo_deleteByIdBase>[number]) {
+    const result01 = await this.dynamo_deleteByIdBase<T>(params);
+
+    if (typeof this.baseConfig.syncCallbackConfig?.recordDeleted === "function") {
+      try {
+        await this.baseConfig.syncCallbackConfig.recordDeleted(result01);
+      } catch (error) {
+        LoggingService.error(error);
+      }
+    }
+    return result01;
+  }
+
+  async dynamo_pushReplicate_Delete(params: Parameters<typeof this.dynamo_deleteByIdBase>[number]) {
+    const data01 = await this.dynamo_deleteByIdBase<T>(params);
+    return data01;
   }
 }

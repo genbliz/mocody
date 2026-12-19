@@ -321,7 +321,7 @@ class DynamoQueryScanProcessorBase {
       },
     };
 
-    const result = await dynamo.dynamo_getItem(params01);
+    const result = await dynamo.dynamo_getItem_raw(params01);
 
     const obj01: Record<string, any> = {};
     if (result.Item && result.Item[partitionKeyFieldName]) {
