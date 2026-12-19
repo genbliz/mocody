@@ -1,18 +1,18 @@
 class LoggingServiceBase {
-  private mode: boolean;
+  private canLog: boolean;
 
   constructor() {
     const mode = process.env.MOCODY_DEBUG_MODE || "";
     if (String(mode) === "true") {
-      this.mode = true;
+      this.canLog = true;
     } else {
-      this.mode = false;
+      this.canLog = false;
     }
   }
 
   error(error: unknown) {
     try {
-      if (this.mode) {
+      if (this.canLog) {
         console.error(error);
       }
     } catch (error) {
@@ -22,7 +22,7 @@ class LoggingServiceBase {
 
   log(message: unknown, ...optionalParams: unknown[]) {
     try {
-      if (this.mode) {
+      if (this.canLog) {
         if (optionalParams?.length) {
           console.log(message, optionalParams);
         } else {
@@ -36,7 +36,7 @@ class LoggingServiceBase {
 
   logAsString(logData: unknown) {
     try {
-      if (this.mode) {
+      if (this.canLog) {
         console.log(typeof logData === "string" ? logData : JSON.stringify(logData, null, 2));
       }
     } catch (error) {
