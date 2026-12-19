@@ -177,30 +177,8 @@ export class CouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     return dataMust;
   }
 
-  private _mocody_withConditionPassed({
-    item,
-    withCondition,
-  }: {
-    item: any;
-    withCondition?: IMocodyFieldCondition<T> | undefined | null;
-  }) {
-    if (item && typeof item === "object" && withCondition?.length) {
-      const isPassed = withCondition.every(({ field, equals }) => {
-        return item[field] !== undefined && item[field] === equals;
-      });
-      return isPassed;
-    }
-    return true;
-  }
-
-  private _mocody_checkValidateMustBeAnObjectDataType(data: unknown) {
-    if (!data || typeof data !== "object") {
-      throw this._mocody_createGenericError(`Data MUST be valid object`);
-    }
-  }
-
   private _mocody_checkValidateStrictRequiredFields(onDataObj: any) {
-    this._mocody_checkValidateMustBeAnObjectDataType(onDataObj);
+    MocodyUtil.mocody_checkValidateMustBeAnObjectDataType(onDataObj);
 
     const { strictRequiredFields } = this._mocody_getLocalVariables();
 
@@ -335,7 +313,7 @@ export class CouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
       return null;
     }
-    const passed = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
+    const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb, withCondition });
     if (!passed) {
       return null;
     }
@@ -360,7 +338,7 @@ export class CouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue && dataInDb._rev)) {
       throw this._mocody_createGenericError("Record does not exists");
     }
-    const passed = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
+    const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb, withCondition });
     if (!passed) {
       throw this._mocody_createGenericError("Update conditions NOT passed");
     }
@@ -460,7 +438,7 @@ export class CouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     if (withCondition?.length) {
       data?.rows?.forEach((item) => {
         if (item?.doc?.featureEntity === this._mocody_featureEntityValue) {
-          const passed = this._mocody_withConditionPassed({ item: item.doc, withCondition });
+          const passed = MocodyUtil.mocody_withConditionPassed({ item: item.doc, withCondition });
           if (passed) {
             const k = this._mocody_stripNonRequiredOutputData({
               dataObj: item.doc,
@@ -734,7 +712,7 @@ export class CouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
       throw this._mocody_createGenericError("Record does not exists");
     }
-    const passed = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
+    const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb, withCondition });
     if (!passed) {
       throw this._mocody_createGenericError("Record with conditions does not exists for deletion");
     }

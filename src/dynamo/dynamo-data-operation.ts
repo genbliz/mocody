@@ -1,8 +1,6 @@
 import type {
   AttributeValue,
   BatchGetItemCommandInput,
-  DeleteItemCommandInput,
-  PutItemCommandInput,
   QueryCommandInput,
   TransactWriteItemsCommandInput,
 } from "@aws-sdk/client-dynamodb";
@@ -150,14 +148,8 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
     return dataMust;
   }
 
-  private _mocody_checkValidateMustBeAnObjectDataType(data: unknown) {
-    if (!data || typeof data !== "object") {
-      throw this._mocody_createGenericError(`Data MUST be valid object`);
-    }
-  }
-
   private _mocody_checkValidateStrictRequiredFields(onDataObj: any) {
-    this._mocody_checkValidateMustBeAnObjectDataType(onDataObj);
+    MocodyUtil.mocody_checkValidateMustBeAnObjectDataType(onDataObj);
 
     const { strictRequiredFields } = this._mocody_getLocalVariables();
 
@@ -172,22 +164,6 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
 
   private _mocody_createGenericError(error: string) {
     return new MocodyGenericError(error);
-  }
-
-  private _mocody_withConditionPassed({
-    item,
-    withCondition,
-  }: {
-    item: any;
-    withCondition?: IMocodyFieldCondition<T> | undefined | null;
-  }) {
-    if (item && typeof item === "object" && withCondition?.length) {
-      const isPassed = withCondition.every(({ field, equals }) => {
-        return item[field] !== undefined && item[field] === equals;
-      });
-      return isPassed;
-    }
-    return true;
   }
 
   private _mocody_removeDuplicateString<T = string>(strArray: T[]) {
@@ -231,28 +207,12 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
   async mocody_createOne({ data }: { data: T }): Promise<T> {
     const { tableFullName, partitionKeyFieldName } = this._mocody_getLocalVariables();
     try {
-      const { marshalled, validatedData } = await this._mocody_validateReady({ data });
+      const { validatedDataWithTTL, validatedData } = await this._mocody_validateReady({ data });
 
-      const query01: IMocodyQueryDefinition<IMocodyCoreEntityModel> = {
-        [partitionKeyFieldName]: { $exists: false },
-      };
-
-      const {
-        //
-        expressionAttributeNames,
-        expressionAttributeValues,
-        filterExpression,
-      } = DynamoFilterQueryOperation.processQueryFilter({ queryDefs: query01, projectionFields: undefined });
-
-      const params: PutItemCommandInput = {
-        TableName: tableFullName,
-        Item: marshalled,
-        ConditionExpression: filterExpression,
-        ExpressionAttributeNames: expressionAttributeNames,
-        ExpressionAttributeValues: expressionAttributeValues,
-      };
-
-      await this._mocody_dynamoInit().dynamo_putItem(params);
+      await this._mocody_dynamoInit().dynamo_Create({
+        inputData: validatedDataWithTTL,
+        tableFullName,
+      });
 
       return validatedData;
     } catch (error: any) {
@@ -301,11 +261,12 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
 
     this._mocody_checkValidateStrictRequiredFields(validatedData);
 
-    const validatedDataTTL = this._mocody_formatTTL(validatedData);
+    const validatedDataWithTTL = this._mocody_formatTTL(validatedData);
 
     const ready = {
       validatedData,
-      marshalled: MocodyUtil.marshallFromJson(validatedDataTTL),
+      validatedDataWithTTL,
+      marshalled: MocodyUtil.marshallFromJson(validatedDataWithTTL),
     };
     return ready;
   }
@@ -328,12 +289,8 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
       dataId,
       featureEntityValue,
       tableFullName,
+      withEqualityCondition: withCondition,
     });
-
-    if (!item?.id) return null;
-
-    const isPassed = this._mocody_withConditionPassed({ withCondition, item });
-    if (!isPassed) return null;
     return item;
   }
 
@@ -366,7 +323,7 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
       throw this._mocody_createGenericError("Record does not exists");
     }
 
-    const isPassed = this._mocody_withConditionPassed({
+    const isPassed = MocodyUtil.mocody_withConditionPassed({
       withCondition,
       item: dataInDb,
     });
@@ -389,29 +346,10 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
 
     const validatedData01 = this._mocody_formatTTL(validatedData);
 
-    const query01: IMocodyQueryDefinition<IMocodyCoreEntityModel> = {
-      [partitionKeyFieldName]: { $exists: true },
-    };
-
-    const {
-      //
-      expressionAttributeNames,
-      expressionAttributeValues,
-      filterExpression,
-    } = DynamoFilterQueryOperation.processQueryFilter({
-      queryDefs: query01,
-      projectionFields: undefined,
+    await this._mocody_dynamoInit().dynamo_Create({
+      inputData: validatedData01,
+      tableFullName,
     });
-
-    const params: PutItemCommandInput = {
-      TableName: tableFullName,
-      Item: MocodyUtil.marshallFromJson(validatedData01),
-      ConditionExpression: filterExpression,
-      ExpressionAttributeNames: expressionAttributeNames,
-      ExpressionAttributeValues: expressionAttributeValues,
-    };
-
-    await this._mocody_dynamoInit().dynamo_putItem(params);
 
     return validatedData;
   }
@@ -917,12 +855,12 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
       ].includes(localVariables.sortKeyFieldName);
 
       if (!hasFeatureEntity) {
-        paramOption01.query = (paramOption01.query || {}) as any;
+        const query01 = (paramOption01.query || {}) as any;
 
         paramOption01.query = {
-          ...paramOption01.query,
+          ...query01,
           ...this._mocody_featureEntity_Key_Value,
-        } as any;
+        };
       } else if (current_PartitionKeyFieldName !== localVariables.sortKeyFieldName) {
         if (localVariables.sortKeyFieldName === current_SortKeyFieldName) {
           partitionSortKeyQuery[current_SortKeyFieldName] = { $eq: localVariables.featureEntityValue } as any;
@@ -1090,12 +1028,12 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
       ].includes(localVariables.sortKeyFieldName);
 
       if (!hasFeatureEntity) {
-        paramOption01.query = (paramOption01.query || {}) as any;
+        const query01 = (paramOption01.query || {}) as any;
 
         paramOption01.query = {
-          ...paramOption01.query,
+          ...query01,
           ...this._mocody_featureEntity_Key_Value,
-        } as any;
+        };
       } else if (current_PartitionKeyFieldName !== localVariables.sortKeyFieldName) {
         if (localVariables.sortKeyFieldName === current_SortKeyFieldName) {
           partitionSortKeyQuery[current_SortKeyFieldName] = { $eq: localVariables.featureEntityValue } as any;
@@ -1163,42 +1101,17 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
   }
 
   async mocody_deleteById({ dataId, withCondition }: { dataId: string; withCondition?: IMocodyFieldCondition<T> }): Promise<T> {
-    //
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ Del1SortKey: dataId });
 
-    const {
-      //
+    const { tableFullName, featureEntityValue } = this._mocody_getLocalVariables();
+
+    const dataExist = await this._mocody_dynamoInit().dynamo_deleteById<T>({
+      dataId,
       tableFullName,
-      partitionKeyFieldName,
-      sortKeyFieldName,
+      withCondition,
       featureEntityValue,
-    } = this._mocody_getLocalVariables();
+    });
 
-    const dataExist = await this.mocody_getOneById({ dataId, withCondition });
-
-    if (!(dataExist && dataExist[partitionKeyFieldName])) {
-      throw MocodyErrorUtilsService.mocody_helper_createFriendlyError("Record does NOT exists");
-    }
-
-    const params: DeleteItemCommandInput = {
-      TableName: tableFullName,
-      Key: {
-        [partitionKeyFieldName]: { S: dataId },
-        [sortKeyFieldName]: { S: featureEntityValue },
-      },
-    };
-
-    try {
-      await this._mocody_dynamoInit().dynamo_deleteItem(params);
-    } catch (err: any) {
-      if (err && err.code === "ResourceNotFoundException") {
-        throw MocodyErrorUtilsService.mocody_helper_createFriendlyError("Table not found");
-      } else if (err && err.code === "ResourceInUseException") {
-        throw MocodyErrorUtilsService.mocody_helper_createFriendlyError("Table in use");
-      } else {
-        throw err;
-      }
-    }
     return dataExist;
   }
 }

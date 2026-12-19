@@ -22,18 +22,32 @@ import { DynamoDBDocumentClient, ExecuteStatementCommand } from "@aws-sdk/lib-dy
 
 import throat from "throat";
 import type { IMocodyCoreEntityModel } from "../core/base-schema";
+import { MocodyErrorUtilsService } from "../helpers/errors";
+import { LoggingService } from "../helpers/logging-service";
 import { MocodyUtil } from "../helpers/mocody-utils";
-import type { IMocodyQueryDefinition } from "../type";
+import type { IMocodyFieldCondition, IMocodyQueryDefinition } from "../type";
 import { DynamoCoreColumnStatic } from "./dynamo-constants";
 import { DynamoFilterQueryOperation } from "./dynamo-filter-query-operation";
 const concurrency = throat(1);
 
+type IOptions<T = any> = {
+  dynamoClientConfig: DynamoDBClientConfig;
+  syncCallbackConfig?: {
+    recordCreated?: (data: T) => Promise<void>;
+    recordUpdated?: (data: T) => Promise<void>;
+    recordDeleted?: (data: T) => Promise<void>;
+    recordFind?: (data: T[]) => Promise<void>;
+    recordFindOne?: (data: T) => Promise<void>;
+  };
+  indexes?: { indexName: string; fields: string[] }[];
+};
+
 export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
   private client: DynamoDBClient | null | undefined;
-  private readonly _config: DynamoDBClientConfig;
+  private readonly baseConfig: IOptions<T>;
 
-  constructor(inits: DynamoDBClientConfig) {
-    this._config = inits;
+  constructor(baseConfig: IOptions<T>) {
+    this.baseConfig = baseConfig;
   }
 
   async getInstance() {
@@ -42,7 +56,7 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
 
   private async getInstanceBase() {
     if (!this.client) {
-      this.client = new DynamoDBClient(this._config);
+      this.client = new DynamoDBClient(this.baseConfig.dynamoClientConfig);
     }
     return await Promise.resolve(this.client);
   }
@@ -85,7 +99,7 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     return await client.send(new DeleteItemCommand(params));
   }
 
-  async dynamo_pushReplicate_Create<Tk extends T>({ inputData, tableFullName }: { inputData: Tk; tableFullName: string }) {
+  private async dynamo_CreateBase<Tk extends T>({ inputData, tableFullName }: { inputData: Tk; tableFullName: string }) {
     const query01: IMocodyQueryDefinition<IMocodyCoreEntityModel> = {
       [DynamoCoreColumnStatic.id]: { $exists: false },
     };
@@ -106,12 +120,47 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     };
 
     await this.dynamo_putItem(params);
+    return inputData;
   }
 
-  async dynamo_pushReplicate_Update<Tk extends T>({ inputData, tableFullName }: { inputData: Tk; tableFullName: string }) {
+  async dynamo_Create<Tk extends T>({ inputData, tableFullName }: { inputData: Tk; tableFullName: string }) {
+    const data01 = await this.dynamo_CreateBase({ inputData, tableFullName });
+
+    if (typeof this.baseConfig.syncCallbackConfig?.recordCreated === "function") {
+      try {
+        await this.baseConfig.syncCallbackConfig.recordCreated(inputData);
+      } catch (error) {
+        LoggingService.error(error);
+      }
+    }
+    return data01;
+  }
+
+  async dynamo_pushReplicate_Create<Tk extends T>({ inputData, tableFullName }: { inputData: Tk; tableFullName: string }) {
+    const data01 = await this.dynamo_CreateBase({ inputData, tableFullName });
+    return data01;
+  }
+
+  private async dynamo_UpdateBase<Tk extends T>({
+    inputData,
+    tableFullName,
+    withEqualityCondition,
+  }: {
+    inputData: Tk;
+    tableFullName: string;
+    withEqualityCondition?: IMocodyFieldCondition<Tk> | undefined | null;
+  }) {
     const query01: IMocodyQueryDefinition<IMocodyCoreEntityModel> = {
       [DynamoCoreColumnStatic.id]: { $exists: true },
     };
+
+    const queryMore: any = { ...query01 };
+
+    if (withEqualityCondition?.length) {
+      for (const query of withEqualityCondition) {
+        queryMore[query.field] = { $eq: query.equals };
+      }
+    }
 
     const {
       //
@@ -119,7 +168,7 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
       expressionAttributeValues,
       filterExpression,
     } = DynamoFilterQueryOperation.processQueryFilter({
-      queryDefs: query01,
+      queryDefs: queryMore,
       projectionFields: undefined,
     });
 
@@ -130,17 +179,63 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
       ExpressionAttributeNames: expressionAttributeNames,
       ExpressionAttributeValues: expressionAttributeValues,
     };
+
     await this.dynamo_putItem(params);
+    return inputData;
+  }
+
+  async dynamo_Update<Tk extends T>({
+    inputData,
+    tableFullName,
+    withEqualityCondition,
+  }: {
+    inputData: Tk;
+    tableFullName: string;
+    withEqualityCondition?: IMocodyFieldCondition<Tk> | undefined | null;
+  }) {
+    const data01 = await this.dynamo_UpdateBase({
+      inputData,
+      tableFullName,
+      withEqualityCondition,
+    });
+
+    if (typeof this.baseConfig.syncCallbackConfig?.recordUpdated === "function") {
+      try {
+        await this.baseConfig.syncCallbackConfig.recordUpdated(inputData);
+      } catch (error) {
+        LoggingService.error(error);
+      }
+    }
+    return data01;
+  }
+
+  async dynamo_pushReplicate_Update<Tk extends T>({
+    inputData,
+    tableFullName,
+    withEqualityCondition,
+  }: {
+    inputData: Tk;
+    tableFullName: string;
+    withEqualityCondition?: IMocodyFieldCondition<Tk> | undefined | null;
+  }) {
+    const data01 = await this.dynamo_UpdateBase({
+      inputData,
+      tableFullName,
+      withEqualityCondition,
+    });
+    return data01;
   }
 
   async dynamo_findOne<Tk extends T>({
     dataId,
     tableFullName,
     featureEntityValue,
+    withEqualityCondition,
   }: {
     dataId: string;
     tableFullName: string;
     featureEntityValue: string;
+    withEqualityCondition?: IMocodyFieldCondition<Tk> | undefined | null;
   }): Promise<Tk | null> {
     const params: GetItemCommandInput = {
       TableName: tableFullName,
@@ -153,7 +248,69 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     const result = await this.dynamo_getItem(params);
 
     if (!result?.Item) return null;
+
     const item: any = MocodyUtil.unmarshallToJson(result.Item);
+
+    if (withEqualityCondition?.length) {
+      const isPassed = MocodyUtil.mocody_withConditionPassed({
+        withCondition: withEqualityCondition,
+        item: item,
+      });
+      if (!isPassed) return null;
+    }
+
+    if (typeof this.baseConfig.syncCallbackConfig?.recordFindOne === "function") {
+      try {
+        await this.baseConfig.syncCallbackConfig.recordFindOne(item);
+      } catch (error) {
+        LoggingService.error(error);
+      }
+    }
     return item;
+  }
+
+  async dynamo_deleteById<T>({
+    dataId,
+    withCondition,
+    tableFullName,
+    featureEntityValue,
+  }: {
+    dataId: string;
+    tableFullName: string;
+    featureEntityValue: string;
+    withCondition?: IMocodyFieldCondition<any>;
+  }): Promise<T> {
+    const dataExist = await this.dynamo_findOne({
+      dataId,
+      withEqualityCondition: withCondition,
+      featureEntityValue,
+      tableFullName,
+    });
+
+    if (!(dataExist && dataExist[DynamoCoreColumnStatic.id])) {
+      throw MocodyErrorUtilsService.mocody_helper_createFriendlyError("Record does NOT exists");
+    }
+
+    const params: DeleteItemCommandInput = {
+      TableName: tableFullName,
+      Key: {
+        [DynamoCoreColumnStatic.id]: { S: dataId },
+        [DynamoCoreColumnStatic.featureEntity]: { S: featureEntityValue },
+      },
+    };
+
+    try {
+      await this.dynamo_deleteItem(params);
+    } catch (err: any) {
+      if (err && err.code === "ResourceNotFoundException") {
+        throw MocodyErrorUtilsService.mocody_helper_createFriendlyError("Table not found");
+      } else if (err && err.code === "ResourceInUseException") {
+        throw MocodyErrorUtilsService.mocody_helper_createFriendlyError("Table in use");
+      } else {
+        LoggingService.error(err);
+        throw err;
+      }
+    }
+    return dataExist;
   }
 }

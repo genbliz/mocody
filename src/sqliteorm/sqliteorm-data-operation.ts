@@ -18,6 +18,7 @@ import type {
   IMocodyQueryIndexOptionsNoPaging,
   IMocodyTransactionPrepare,
 } from "../type";
+import { SqliteOrmCoreColumnStatic } from "./sqliteorm-constants";
 import type { MocodyInitializerSqliteOrm } from "./sqliteorm-initializer";
 import type { ISqliteOrmFieldSort, ISqliteOrmTransaction } from "./sqliteorm-types";
 
@@ -33,15 +34,14 @@ interface IOptions<T extends IMocodyCoreEntityModel> {
 }
 
 export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends RepoModel<T> implements RepoModel<T> {
-  private readonly _mocody_partitionKeyFieldName: keyof Pick<T, "id"> = "id";
-  private readonly _mocody_sortKeyFieldName: keyof Pick<T, "featureEntity"> = "featureEntity";
+  private readonly _mocody_partitionKeyFieldName: keyof Pick<T, "id"> = SqliteOrmCoreColumnStatic.id;
+  private readonly _mocody_sortKeyFieldName: keyof Pick<T, "featureEntity"> = SqliteOrmCoreColumnStatic.featureEntity;
   //
   private readonly _mocody_operationNotSuccessful = "Operation Not Successful";
   private readonly _mocody_entityFieldsKeySet: Set<keyof T>;
   private readonly _mocody_sqliteOrm: () => MocodyInitializerSqliteOrm<T>;
   private readonly _mocody_dataKeyGenerator: () => string;
   private readonly _mocody_schema: ISchema;
-  // private readonly _mocody_tableFullName: string;
   private readonly _mocody_strictRequiredFields: string[];
   private readonly _mocody_featureEntityValue: string;
   private readonly _mocody_secondaryIndexOptions: IMocodyIndexDefinition<T>[];
@@ -129,14 +129,8 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
     return dataMust;
   }
 
-  private _mocody_checkValidateMustBeAnObjectDataType(data: unknown) {
-    if (!data || typeof data !== "object") {
-      throw this._mocody_createGenericError(`Data MUST be valid object`);
-    }
-  }
-
   private _mocody_checkValidateStrictRequiredFields(onDataObj: any) {
-    this._mocody_checkValidateMustBeAnObjectDataType(onDataObj);
+    MocodyUtil.mocody_checkValidateMustBeAnObjectDataType(onDataObj);
 
     const { strictRequiredFields } = this._mocody_getLocalVariables();
 
@@ -252,7 +246,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
     });
 
     if (dataInDb) {
-      const passed = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
+      const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb, withCondition });
       if (!passed) {
         return null;
       }
@@ -282,7 +276,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
     }
 
     if (withCondition?.length) {
-      const passed = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
+      const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb, withCondition });
       if (!passed) {
         throw this._mocody_createGenericError("Update conditions NOT passed");
       }
@@ -469,31 +463,13 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
 
     dataMany?.forEach((item) => {
       if (item?.featureEntity === this._mocody_featureEntityValue) {
-        const passed = this._mocody_withConditionPassed({ item: item, withCondition });
+        const passed = MocodyUtil.mocody_withConditionPassed({ item: item, withCondition });
         if (passed) {
           dataList.push(item);
         }
       }
     });
     return dataList;
-  }
-
-  private _mocody_withConditionPassed({
-    item,
-    withCondition,
-  }: {
-    item: Record<keyof T, any>;
-    withCondition?: IMocodyFieldCondition<T> | undefined | null;
-  }) {
-    if (!withCondition?.length) return true;
-
-    if (item && typeof item === "object") {
-      const isPassed = withCondition.every(({ field, equals }) => {
-        return item[field] !== undefined && item[field] === equals;
-      });
-      return isPassed;
-    }
-    return true;
   }
 
   async mocody_getManyByIndex<TData = T, TSortKeyField extends string | number = string>(
@@ -768,7 +744,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
       throw this._mocody_createGenericError("Record does not exists");
     }
 
-    const passed01 = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
+    const passed01 = MocodyUtil.mocody_withConditionPassed({ item: dataInDb, withCondition });
     if (!passed01) {
       throw this._mocody_createGenericError("Record with conditions does not exists for deletion");
     }

@@ -150,30 +150,8 @@ export class MongoDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     return dataMust;
   }
 
-  private _mocody_withConditionPassed({
-    item,
-    withCondition,
-  }: {
-    item: Record<keyof T, any>;
-    withCondition?: IMocodyFieldCondition<T> | undefined | null;
-  }) {
-    if (item && typeof item === "object" && withCondition?.length) {
-      const isPassed = withCondition.every(({ field, equals }) => {
-        return item[field] !== undefined && item[field] === equals;
-      });
-      return isPassed;
-    }
-    return true;
-  }
-
-  private _mocody_checkValidateMustBeAnObjectDataType(data: unknown) {
-    if (!data || typeof data !== "object") {
-      throw this._mocody_createGenericError(`Data MUST be valid object`);
-    }
-  }
-
   private _mocody_checkValidateStrictRequiredFields(onDataObj: any) {
-    this._mocody_checkValidateMustBeAnObjectDataType(onDataObj);
+    MocodyUtil.mocody_checkValidateMustBeAnObjectDataType(onDataObj);
 
     const { strictRequiredFields } = this._mocody_getLocalVariables();
 
@@ -263,7 +241,7 @@ export class MongoDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
       return null;
     }
-    const passed = this._mocody_withConditionPassed({ item: dataInDb as any, withCondition });
+    const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb as any, withCondition });
     if (!passed) {
       return null;
     }
@@ -338,7 +316,7 @@ export class MongoDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
 
     if (withCondition?.length) {
       const dataFiltered = dataListInDb01.filter((item) => {
-        const passed = this._mocody_withConditionPassed({ item, withCondition });
+        const passed = MocodyUtil.mocody_withConditionPassed({ item, withCondition });
         return passed;
       });
       return dataFiltered;
@@ -437,7 +415,7 @@ export class MongoDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
       throw this._mocody_createGenericError("Record does not exists");
     }
 
-    const passed = this._mocody_withConditionPassed({ item: dataInDb as any, withCondition });
+    const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb as any, withCondition });
     if (!passed) {
       throw this._mocody_createGenericError("Record with conditions does not exists");
     }
@@ -771,7 +749,7 @@ export class MongoDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
       throw this._mocody_createGenericError("Record does not exists");
     }
-    const passed = this._mocody_withConditionPassed({ item: dataInDb as any, withCondition });
+    const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb as any, withCondition });
     if (!passed) {
       throw this._mocody_createGenericError("Record with conditions does not exists for deletion");
     }

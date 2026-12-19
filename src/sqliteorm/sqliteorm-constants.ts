@@ -1,4 +1,4 @@
-export const SqliteOrmCoreColumnsStatic = {
+export const SqliteOrmCoreColumnStatic = {
   _compositeId: "_compositeId",
   id: "id",
   featureEntity: "featureEntity",

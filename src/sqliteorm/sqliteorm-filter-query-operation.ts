@@ -1,12 +1,12 @@
 import { MocodyGenericError } from "../helpers/errors";
 import { LoggingService } from "../helpers/logging-service";
-import { SqliteOrmCoreColumnsStatic } from "./sqliteorm-constants";
+import { SqliteOrmCoreColumnStatic } from "./sqliteorm-constants";
 import type { ISqliteOrmFieldSort, ISqliteOrmMangoQuery, ISqliteOrmMangoScalar, ISqliteOrmSqlParam } from "./sqliteorm-types";
 
 export function compileMangoToSqlite(mangoQuery: ISqliteOrmMangoQuery) {
   const params: ISqliteOrmSqlParam[] = [];
-  const additionalItemsFieldName = SqliteOrmCoreColumnsStatic.tbl_additional_items_content;
-  const columns: Record<string, string> = { ...SqliteOrmCoreColumnsStatic };
+  const additionalItemsFieldName = SqliteOrmCoreColumnStatic.tbl_additional_items_content;
+  const columns: Record<string, string> = { ...SqliteOrmCoreColumnStatic };
 
   const quoteIdentifier = (value: string): string => `"${value.replace(/"/g, '""')}"`;
 
@@ -440,8 +440,8 @@ export function compileMangoToSqlite(mangoQuery: ISqliteOrmMangoQuery) {
     }
 
     // Add a stable tie-breaker for pagination.
-    if (!sortedFields.has(SqliteOrmCoreColumnsStatic.id)) {
-      terms.push(`${expression(SqliteOrmCoreColumnsStatic.id)} ASC`);
+    if (!sortedFields.has(SqliteOrmCoreColumnStatic.id)) {
+      terms.push(`${expression(SqliteOrmCoreColumnStatic.id)} ASC`);
     }
 
     return `ORDER BY ${terms.join(", ")}`;
