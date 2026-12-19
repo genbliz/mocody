@@ -11,7 +11,7 @@ const columnsArrayStatic = Object.values(SqliteOrmCoreColumnStatic);
 
 type IOptions = {
   dbPath: string;
-  tableName: "documents" | "documents_deleted";
+  tableName: string;
 };
 
 type IDbParams = number | string | null;
