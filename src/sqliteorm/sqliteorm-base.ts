@@ -16,6 +16,8 @@ type IOptions = {
 
 type IDbParams = number | string | null;
 
+type IIndexCreate = { indexName: string; fields: string[] };
+
 export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   readonly dbInstance: DatabaseSync;
   readonly tableName: IOptions["tableName"];
@@ -131,7 +133,27 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     }
   }
 
-  async createIndex({ indexName, fields }: { indexName: string; fields: string[] }) {
+  async createManyIndexes(indexList: IIndexCreate[]) {
+    const indexexCreated: { indexName: string }[] = [];
+    for (const indexItem of indexList) {
+      try {
+        const indexItemCreateResult = await this.createIndex({
+          fields: indexItem.fields,
+          indexName: indexItem.indexName,
+        });
+        if (indexItemCreateResult?.indexName) {
+          LoggingService.logAsString({ "@createManyIndexes": true, indexItemCreateResult });
+          indexexCreated.push(indexItemCreateResult);
+        }
+      } catch (error) {
+        LoggingService.error(error);
+        throw error;
+      }
+    }
+    return indexexCreated;
+  }
+
+  async createIndex({ indexName, fields }: IIndexCreate) {
     const checkIndex = await this.getIndexByName({ indexName });
     if (checkIndex) return { indexName: checkIndex };
 
