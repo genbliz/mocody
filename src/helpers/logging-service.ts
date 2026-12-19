@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+
 class LoggingServiceBase {
   private canLog: boolean;
 
@@ -41,6 +44,44 @@ class LoggingServiceBase {
       }
     } catch (error) {
       //
+    }
+  }
+
+  logToJsonFile(dataInput: unknown) {
+    this.logToFileBase(dataInput, `.json`);
+  }
+
+  logToTextFile(dataInput: unknown) {
+    this.logToFileBase(dataInput, `.txt`);
+  }
+
+  private logToFileBase(dataInput: unknown, extension: string) {
+    if (this.canLog && dataInput) {
+      const value01 = (() => {
+        if (typeof dataInput === "object") return JSON.stringify(dataInput, null, 2);
+        if (typeof dataInput === "string") return dataInput;
+        return null;
+      })();
+
+      if (value01) {
+        try {
+          const logPath = ".logs";
+
+          if (!fs.existsSync(logPath)) {
+            fs.mkdirSync(logPath, { recursive: true });
+          }
+          const fPath = [
+            //
+            new Date().toISOString().split(":").join("_").split(".").join("_"),
+            randomUUID().split("-")[0],
+          ].join("__");
+          fs.promises.writeFile(`${logPath}/log_temp__${fPath}${extension}`, value01).catch(() => {
+            /* */
+          });
+        } catch (error) {
+          this.error(error);
+        }
+      }
     }
   }
 }
