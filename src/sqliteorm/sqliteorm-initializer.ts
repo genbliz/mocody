@@ -127,7 +127,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       try {
         await this.baseConfig.syncCallbackConfig.recordFindOne(result);
       } catch (error) {
-        //
+        LoggingService.error(error);
       }
     }
     return result;
@@ -155,7 +155,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       try {
         await this.baseConfig.syncCallbackConfig.recordCreated(result);
       } catch (error) {
-        //
+        LoggingService.error(error);
       }
     }
     return result;
@@ -181,7 +181,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       try {
         await this.baseConfig.syncCallbackConfig.recordUpdated(result);
       } catch (error) {
-        //
+        LoggingService.error(error);
       }
     }
     return result;
@@ -195,7 +195,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       try {
         await this.baseConfig.syncCallbackConfig.recordFind(result as any[]);
       } catch (error) {
-        //
+        LoggingService.error(error);
       }
     }
     return result;
@@ -210,7 +210,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       try {
         await this.baseConfig.syncCallbackConfig.recordDeleted(result);
       } catch (error) {
-        //
+        LoggingService.error(error);
       }
     }
     return result;
@@ -269,8 +269,8 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       }
 
       const dbPath = (() => {
-        if (localSqliteDbFilePath.endsWith(`.sqlite`)) return localSqliteDbFilePath;
-        if (localSqliteDbFilePath.endsWith(`.db`)) return localSqliteDbFilePath;
+        if (localSqliteDbFilePath.endsWith(`.sqlite`)) return localSqliteDbFilePath.slice(0, -7);
+        if (localSqliteDbFilePath.endsWith(`.db`)) return localSqliteDbFilePath.slice(0, -3);
         return `${localSqliteDbFilePath}.sqlite`;
       })();
 
