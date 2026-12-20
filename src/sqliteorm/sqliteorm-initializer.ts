@@ -223,22 +223,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   private async sqliteorm_getDbInstanceBase() {
     if (this._sqlInstance) return this._sqlInstance;
 
-    const {
-      //
-      indexes,
-      localSqliteDbConfig,
-      remoteProxyConnectionConfig,
-    } = this.baseConfig;
-
-    // const remoteConnectionUrl = (() => {
-    //   if (remoteProxyConnectionConfig?.isEnabled) {
-    //     const connUrl02 = remoteProxyConnectionConfig?.connectionUrl;
-    //     if (connUrl02) return connUrl02;
-    //     this._sqlInstance = undefined;
-    //     throw new MocodyGenericError("remoteProxyConnectionConfig.connectionUrl not defined");
-    //   }
-    //   return null;
-    // })();
+    const { indexes, localSqliteDbConfig } = this.baseConfig;
 
     if (!localSqliteDbConfig?.isEnabled) {
       this._sqlInstance = undefined;
@@ -257,11 +242,6 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       return path.join(folderFullPath01, dbName01);
     })();
 
-    if (remoteProxyConnectionConfig?.isEnabled && !localSqliteDbFilePath) {
-      this._sqlInstance = undefined;
-      throw new MocodyGenericError("localSqliteDbFilePath not defined");
-    }
-
     if (localSqliteDbFilePath) {
       if (!localSqliteDbConfig?.isEnabled) {
         this._sqlInstance = undefined;
@@ -271,20 +251,23 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       const dbPath = (() => {
         if (localSqliteDbFilePath.endsWith(`.sqlite`)) return localSqliteDbFilePath.slice(0, -7);
         if (localSqliteDbFilePath.endsWith(`.db`)) return localSqliteDbFilePath.slice(0, -3);
-        return `${localSqliteDbFilePath}.sqlite`;
+        return localSqliteDbFilePath;
       })();
 
-      this._sqlInstance = new SqliteOrm({
-        dbPath,
-        tableName: this.dbTableName,
-      });
+      {
+        this._sqlInstance = new SqliteOrm({
+          dbPath: `${dbPath}.sqlite`,
+          tableName: this.dbTableName,
+        });
 
-      await this.applyIndexes({
-        dbx: this._sqlInstance,
-        indexData: indexes,
-        domain: "@localSqliteDbFilePath",
-      });
+        await this.applyIndexes({
+          dbx: this._sqlInstance,
+          indexData: indexes,
+          domain: "@localSqliteDbFilePath",
+        });
+      }
     } else {
+      this._sqlInstance = undefined;
       throw new MocodyGenericError("Invalid connection type");
     }
 
