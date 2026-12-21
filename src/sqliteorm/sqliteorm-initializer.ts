@@ -1,27 +1,43 @@
+import { randomBytes } from "node:crypto";
 import path from "node:path";
 import throat from "throat";
 import type { IMocodyCoreEntityModel } from "../core/base-schema";
 import { MocodyGenericError } from "../helpers/errors";
 import { LoggingService } from "../helpers/logging-service";
 import { SqliteOrm } from "./sqliteorm-base";
-import type { ISqliteOrmMangoQuery, ISqliteOrmTransaction, PeriodicSyncController, PeriodicSyncOptions } from "./sqliteorm-types";
+import { SqliteOrmAdditionalSyncColumnStatic, SqliteOrmCoreColumnStatic } from "./sqliteorm-constants";
+import {
+  SqliteOrmSyncOperationEnum,
+  SqliteOrmSyncStatusEnum,
+  type ICloudDataPushRequest,
+  type ICloudDataPushResponse,
+  type ISqliteOrmMangoQuery,
+  type ISqliteOrmTransaction,
+  type PeriodicSyncController,
+  type PeriodicSyncOptions,
+} from "./sqliteorm-types";
 
 const concurrency = throat(1);
 
-type IOptions<T = any> = {
+interface IOptionsBase {
   localSqliteDbConfig: {
     fileName: string;
     folderFullPath: string;
     isEnabled: boolean;
     /** Default is `documents` */
     dbTableName?: "documents" & (string & {});
-    canRunPeriodicExpireRecordsCleanup?: boolean;
+    canRunPeriodicExpireRecordsCleanup: boolean;
   };
-  liveSyncConfig?: {
-    pushUrl?: string;
-    pullUrl?: string;
-    token?: string;
+  indexes?: { indexName: string; fields: string[] }[];
+}
+
+interface IOptionSync extends IOptionsBase {
+  purpose: "PUSH";
+  syncCallbackConfig?: never;
+  livePushConfig?: {
     isEnabled: boolean;
+    pushUrl?: string;
+    token?: string;
     /**
      * eg: 60_000 (sixty seconds)
      */
@@ -39,26 +55,40 @@ type IOptions<T = any> = {
     /**
      * eg: filterSelector: { tenantId: { $eq: "ax1234" } }
      */
-    filterSelector?: { [field: string]: { $eq: string } };
+    filterSelector: {
+      [field: string]: { $eq: string } | { $in: string[] } | { $between: [string, string] };
+    };
+    filterSort: { [field: string]: "asc" | "desc" };
     isSyncFilterSelectorRequired?: boolean;
   };
-  syncCallbackConfig?: {
-    recordCreated?: (data: T) => Promise<void>;
-    recordUpdated?: (data: T) => Promise<void>;
-    recordDeleted?: (data: T) => Promise<void>;
+}
+
+interface IOptionCore<T> extends IOptionsBase {
+  purpose: "SAVE_AND_PULL";
+  liveSyncConfig?: never;
+  actionCallbackHooks?: {
+    isEnabled: boolean;
+    recordCreated?: (data: T, operation: string) => Promise<void>;
+    recordUpdated?: (data: T, operation: string) => Promise<void>;
+    recordDeleted?: (data: T, operation: string) => Promise<void>;
     recordFind?: (data: T[]) => Promise<void>;
     recordFindOne?: (data: T) => Promise<void>;
   };
-  indexes?: { indexName: string; fields: string[] }[];
-};
+}
+
+type IOptions<T = any> = IOptionCore<T> | IOptionSync;
 
 export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   private _sqlInstance: SqliteOrm<T> | undefined;
   private readonly baseConfig: IOptions<T>;
   private dbTableName: string = "documents";
+  private isFetchAndSyncDataChangesRunning = false;
 
   private cleanupTimer: NodeJS.Timeout | undefined;
   private cleanupIntervalMs: number = 60_000;
+
+  private syncTimer: NodeJS.Timeout | undefined | null;
+  private syncIntervalMs: number = 60_000;
 
   constructor(opt: IOptions) {
     this.baseConfig = opt;
@@ -82,7 +112,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return await db01.compactDb();
   }
 
-  private async sqliteorm_scheduleExpiredRecordsCleanup() {
+  private sqliteorm_scheduleExpiredRecordsCleanup() {
     if (!this._sqlInstance) return;
 
     if (this.cleanupTimer) {
@@ -90,9 +120,9 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       this.cleanupTimer = undefined;
     }
 
-    this.cleanupTimer = setInterval(async () => {
+    this.cleanupTimer = setInterval(() => {
       LoggingService.log("SqliteOrm: Running cleanExpiredRecords");
-      await this._sqlInstance?.deleteExpiredRecords();
+      this._sqlInstance?.deleteExpiredRecords().catch(() => {});
     }, this.cleanupIntervalMs);
 
     this.cleanupTimer.unref();
@@ -122,11 +152,15 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     const db01 = await this.sqliteorm_getDbInstance();
     const result = await db01.getById({ dataId, featureEntity });
 
-    if (result && typeof this.baseConfig.syncCallbackConfig?.recordFindOne === "function") {
-      try {
-        await this.baseConfig.syncCallbackConfig.recordFindOne(result);
-      } catch (error) {
-        LoggingService.error(error);
+    if (this.baseConfig.purpose === "SAVE_AND_PULL") {
+      if (this.baseConfig.actionCallbackHooks?.isEnabled) {
+        if (result && typeof this.baseConfig.actionCallbackHooks?.recordFindOne === "function") {
+          try {
+            await this.baseConfig.actionCallbackHooks.recordFindOne(result);
+          } catch (error) {
+            LoggingService.error(error);
+          }
+        }
       }
     }
     return result;
@@ -146,15 +180,24 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return dataList;
   }
 
-  async sqliteorm_create({ validatedData }: { validatedData: any }) {
+  private async sqliteorm_create_BASE({ validatedData }: { validatedData: any }) {
     const db01 = await this.sqliteorm_getDbInstance();
     const result = await db01.createDocument(validatedData);
+    return result;
+  }
 
-    if (typeof this.baseConfig.syncCallbackConfig?.recordCreated === "function") {
-      try {
-        await this.baseConfig.syncCallbackConfig.recordCreated(result);
-      } catch (error) {
-        LoggingService.error(error);
+  async sqliteorm_create({ validatedData }: { validatedData: any }) {
+    const result = await this.sqliteorm_create_BASE({ validatedData });
+
+    if (this.baseConfig.purpose === "SAVE_AND_PULL") {
+      if (this.baseConfig.actionCallbackHooks?.isEnabled) {
+        if (typeof this.baseConfig.actionCallbackHooks?.recordCreated === "function") {
+          try {
+            await this.baseConfig.actionCallbackHooks.recordCreated(result, SqliteOrmSyncOperationEnum.CREATE);
+          } catch (error) {
+            LoggingService.error(error);
+          }
+        }
       }
     }
     return result;
@@ -176,11 +219,15 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       featureEntity,
     });
 
-    if (typeof this.baseConfig.syncCallbackConfig?.recordUpdated === "function") {
-      try {
-        await this.baseConfig.syncCallbackConfig.recordUpdated(result);
-      } catch (error) {
-        LoggingService.error(error);
+    if (this.baseConfig.purpose === "SAVE_AND_PULL") {
+      if (this.baseConfig.actionCallbackHooks?.isEnabled) {
+        if (typeof this.baseConfig.actionCallbackHooks?.recordUpdated === "function") {
+          try {
+            await this.baseConfig.actionCallbackHooks.recordUpdated(result, SqliteOrmSyncOperationEnum.UPDATE);
+          } catch (error) {
+            LoggingService.error(error);
+          }
+        }
       }
     }
     return result;
@@ -190,11 +237,15 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     const db01 = await this.sqliteorm_getDbInstance();
     const result = await db01.queryReady<Tk>(queryOption);
 
-    if (typeof this.baseConfig.syncCallbackConfig?.recordFind === "function") {
-      try {
-        await this.baseConfig.syncCallbackConfig.recordFind(result as any[]);
-      } catch (error) {
-        LoggingService.error(error);
+    if (this.baseConfig.purpose === "SAVE_AND_PULL") {
+      if (this.baseConfig.actionCallbackHooks?.isEnabled) {
+        if (typeof this.baseConfig.actionCallbackHooks?.recordFind === "function") {
+          try {
+            await this.baseConfig.actionCallbackHooks.recordFind(result as any[]);
+          } catch (error) {
+            LoggingService.error(error);
+          }
+        }
       }
     }
     return result;
@@ -205,11 +256,15 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const result = await db01.deleteById({ dataId, featureEntity });
 
-    if (typeof this.baseConfig.syncCallbackConfig?.recordDeleted === "function") {
-      try {
-        await this.baseConfig.syncCallbackConfig.recordDeleted(result);
-      } catch (error) {
-        LoggingService.error(error);
+    if (this.baseConfig.purpose === "SAVE_AND_PULL") {
+      if (this.baseConfig.actionCallbackHooks?.isEnabled) {
+        if (typeof this.baseConfig.actionCallbackHooks?.recordDeleted === "function") {
+          try {
+            await this.baseConfig.actionCallbackHooks.recordDeleted(result, SqliteOrmSyncOperationEnum.DELETE);
+          } catch (error) {
+            LoggingService.error(error);
+          }
+        }
       }
     }
     return result;
@@ -276,10 +331,34 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     }
 
     if (localSqliteDbConfig.canRunPeriodicExpireRecordsCleanup) {
-      await this.sqliteorm_scheduleExpiredRecordsCleanup();
+      this.sqliteorm_scheduleExpiredRecordsCleanup();
     }
 
+    this.sqliteorm_scheduleDataSync();
+
     return Promise.resolve(this._sqlInstance);
+  }
+
+  private async applyIndexes({ indexData, dbx, domain }: { indexData: IOptions["indexes"]; dbx: SqliteOrm<T>; domain: string }) {
+    if (indexData?.length && dbx) {
+      for (const indexItem of indexData) {
+        try {
+          const indexItem_result = await dbx.createIndex({
+            fields: indexItem.fields,
+            indexName: indexItem.indexName,
+          });
+          LoggingService.log({
+            indexItem,
+            domain,
+            indexItem_result,
+          });
+        } catch (error) {
+          LoggingService.error(error);
+        }
+      }
+      const indexItemList = await dbx.getIndexes();
+      LoggingService.log({ domain, indexItemList });
+    }
   }
 
   async sqliteorm_startPeriodicSync<T extends {} = {}>({
@@ -352,38 +431,174 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     };
   }
 
-  async sqliteorm_resolveSync(token: string, url: string) {
+  private createSyncDataId() {
+    const randId = randomBytes(10).toHex();
+    const nowDate = new Date().toISOString().slice(0, 19).replaceAll(":", "-");
+    return [nowDate, randId].join("-");
+  }
+
+  async sqliteorm_createForSync({ validatedData, operation }: { validatedData: any; operation: string }) {
+    const isValidOp = Object.values(SqliteOrmSyncOperationEnum)
+      .map((f) => `${f}`.trim())
+      .includes(operation);
+
+    if (!isValidOp) {
+      throw new MocodyGenericError(`Invalid input operation: ${operation}`);
+    }
+
+    const data01 = {
+      ...validatedData,
+      [SqliteOrmCoreColumnStatic.id]: this.createSyncDataId(),
+      //
+      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_original_id]: validatedData[SqliteOrmCoreColumnStatic.id],
+      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status]: SqliteOrmSyncStatusEnum.PENDING,
+      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_operation]: operation,
+      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_item_data]: validatedData,
+    };
+    const result = await this.sqliteorm_create_BASE({
+      validatedData: data01,
+    });
+    return result;
+  }
+
+  private async sqliteorm_pushChangesToRemote({
+    token,
+    url,
+    bodyData,
+  }: {
+    token: string;
+    url: string;
+    bodyData: ICloudDataPushRequest;
+  }) {
     const headers = new Headers();
     headers.set("Authorization", `Bearer ${token}`);
     headers.set("Content-Type", "application/json");
     headers.set("Accept", "application/json");
-    const activeSync = await fetch(url, {
+    const url01 = new URL(url);
+
+    bodyData.requestFrom = "sqliteorm";
+
+    const activeSync = await fetch(url01, {
       headers,
-      credentials: "omit",
+      method: "POST",
+      body: JSON.stringify(bodyData),
     });
-    const result = await activeSync.json();
+    const result = (await activeSync.json()) as ICloudDataPushResponse[];
     return result;
   }
 
-  private async applyIndexes({ indexData, dbx, domain }: { indexData: IOptions["indexes"]; dbx: SqliteOrm<T>; domain: string }) {
-    if (indexData?.length && dbx) {
-      for (const indexItem of indexData) {
+  private async fetchAndSyncDataChanges() {
+    try {
+      if (this.baseConfig.purpose !== "PUSH") return;
+      if (this.isFetchAndSyncDataChangesRunning) return;
+
+      const livePushConfig = this.baseConfig.livePushConfig;
+      LoggingService.logAsString({ "@fetchAndSyncDataChanges": true, livePushConfig });
+      if (!livePushConfig) return;
+
+      const { filterSelector, filterSort, batchSize, pushUrl, token } = livePushConfig;
+
+      // if (!(filterSelector && Object.keys(filterSelector).length)) return;
+      if (!pushUrl) return;
+      if (!token) return;
+      this.isFetchAndSyncDataChangesRunning = true;
+
+      const limit = batchSize || 50;
+
+      const filterSelector01 = { ...filterSelector };
+
+      filterSelector01[SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status] = {
+        $in: [SqliteOrmSyncStatusEnum.PENDING, SqliteOrmSyncStatusEnum.REJECTED],
+      };
+
+      const toSyncesultLists = await this.sqliteorm_find<T>({
+        queryOption: {
+          selector: filterSelector01 as any,
+          sort: filterSort ? [filterSort] : undefined,
+          limit,
+        },
+      });
+
+      LoggingService.logAsString({ toSyncesultLists });
+
+      const bodyData01 = new Map<string, T>();
+      const dataToPush: ICloudDataPushRequest = { changes: [] };
+
+      toSyncesultLists.forEach((data) => {
+        const item: T = data[SqliteOrmAdditionalSyncColumnStatic.tbl__sync_item_data];
+        const operation = data[SqliteOrmAdditionalSyncColumnStatic.tbl__sync_operation];
+
+        if (item?.id) {
+          dataToPush.changes.push({
+            item,
+            operation,
+            requestId: data.id,
+          });
+        }
+        bodyData01.set(data.id, data);
+      });
+
+      const resultsRemote = await this.sqliteorm_pushChangesToRemote({
+        token,
+        url: pushUrl,
+        bodyData: dataToPush,
+      });
+
+      LoggingService.logAsString({ resultsRemote });
+
+      for (const result of resultsRemote) {
         try {
-          const indexItem_result = await dbx.createIndex({
-            fields: indexItem.fields,
-            indexName: indexItem.indexName,
-          });
-          LoggingService.log({
-            indexItem,
-            domain,
-            indexItem_result,
-          });
+          if (result?.requestId) {
+            const dataSyncOriginal = bodyData01.get(result.requestId);
+            if (dataSyncOriginal) {
+              const syncStatus = result.accepted ? SqliteOrmSyncStatusEnum.ACCEPTED : SqliteOrmSyncStatusEnum.REJECTED;
+
+              await this.sqliteorm_update({
+                dataId: dataSyncOriginal.id,
+                featureEntity: dataSyncOriginal.featureEntity,
+                validatedData: {
+                  ...dataSyncOriginal,
+                  [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status]: syncStatus,
+                },
+              });
+            }
+          }
         } catch (error) {
           LoggingService.error(error);
         }
       }
-      const indexItemList = await dbx.getIndexes();
-      LoggingService.log({ domain, indexItemList });
+
+      this.isFetchAndSyncDataChangesRunning = false;
+
+      this.sqliteorm_scheduleDataSync();
+    } catch (error) {
+      this.isFetchAndSyncDataChangesRunning = false;
+      LoggingService.error(error);
+      this.sqliteorm_scheduleDataSync();
     }
+  }
+
+  private resetLiveSync() {
+    if (this.syncTimer) {
+      clearTimeout(this.syncTimer);
+      this.syncTimer = null;
+    }
+  }
+
+  private sqliteorm_scheduleDataSync() {
+    this.resetLiveSync();
+
+    if (!this._sqlInstance) return;
+    if (this.baseConfig.purpose !== "PUSH") return;
+
+    if (!this.baseConfig?.livePushConfig?.isEnabled) return;
+
+    const syncIntervalMs = this.baseConfig.livePushConfig?.heartbeat || this.syncIntervalMs;
+
+    this.syncTimer = setTimeout(() => {
+      this.fetchAndSyncDataChanges().catch(() => {});
+    }, syncIntervalMs);
+
+    this.syncTimer.unref();
   }
 }

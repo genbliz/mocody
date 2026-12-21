@@ -6,3 +6,22 @@ export const SqliteOrmCoreColumnStatic = {
   dangerouslyExpireAtTTL: "dangerouslyExpireAtTTL",
   tbl_additional_items_content: "tbl_additional_items_content",
 } as const;
+
+export const SqliteOrmAdditionalSyncColumnStatic = {
+  tbl__sync_status: "tbl__sync_status",
+  tbl__sync_original_id: "tbl__sync_original_id",
+  tbl__sync_operation: "tbl__sync_operation",
+  tbl__sync_created_at: "tbl__sync_created_at",
+  tbl__sync_item_data: "tbl__sync_item_data",
+} as const;
+
+export const SqliteOrmInternalIndex = {
+  [SqliteOrmCoreColumnStatic.dangerouslyExpireAt]: {
+    indexName: `${SqliteOrmCoreColumnStatic.dangerouslyExpireAt}_index`,
+    fields: [SqliteOrmCoreColumnStatic.dangerouslyExpireAt],
+  },
+  [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_operation]: {
+    indexName: `${SqliteOrmAdditionalSyncColumnStatic.tbl__sync_operation}_index`,
+    fields: [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_operation],
+  },
+};

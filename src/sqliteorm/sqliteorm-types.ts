@@ -1,8 +1,8 @@
-import type { IMocodyKeyConditionParams, IMocodyQueryDefinition } from "../type";
+import type { IMocodyQueryDefinition } from "../type";
 
 export type ISqliteOrmMangoScalar = string | number | boolean | null;
-export type ISqliteOrmFieldSort = Record<string, "asc" | "desc">;
-type ISqliteOrmSelector<T = any> = IMocodyQueryDefinition<T> & IMocodyKeyConditionParams<T>;
+export type ISqliteOrmFieldSort = { [k: string]: "asc" | "desc" };
+type ISqliteOrmSelector<T = any> = IMocodyQueryDefinition<T>;
 
 export interface ISqliteOrmMangoQuery<T = any> {
   selector?: ISqliteOrmSelector<T>;
@@ -14,6 +14,32 @@ export interface ISqliteOrmMangoQuery<T = any> {
 }
 
 export type ISqliteOrmSqlParam = string | number | null;
+
+export const SqliteOrmSyncStatusEnum = {
+  PENDING: "PENDING",
+  ACCEPTED: "ACCEPTED",
+  REJECTED: "REJECTED",
+} as const;
+
+export const SqliteOrmSyncOperationEnum = {
+  CREATE: "CREATE",
+  DELETE: "DELETE",
+  UPDATE: "UPDATE",
+} as const;
+
+export interface ICloudDataPushRequest {
+  requestFrom?: "sqliteorm";
+  changes: {
+    item: any;
+    operation: (typeof SqliteOrmSyncOperationEnum)[keyof typeof SqliteOrmSyncOperationEnum];
+    requestId: string;
+  }[];
+}
+
+export interface ICloudDataPushResponse {
+  requestId: string;
+  accepted: boolean;
+}
 
 export interface PeriodicSyncOptions<T extends {} = {}> {
   /** Time in ms between successful syncs (default: 5 minutes) */

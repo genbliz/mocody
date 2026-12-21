@@ -3,7 +3,7 @@ import type { IMocodyCoreEntityModel } from "../core/base-schema";
 import { MocodyErrorUtilsService, MocodyGenericError } from "../helpers/errors";
 import { LoggingService } from "../helpers/logging-service";
 import { UtilService } from "../helpers/util-service";
-import { SqliteOrmCoreColumnStatic } from "./sqliteorm-constants";
+import { SqliteOrmCoreColumnStatic, SqliteOrmInternalIndex } from "./sqliteorm-constants";
 import { compileMangoToSqlite } from "./sqliteorm-filter-query-operation";
 import type { ISqliteOrmMangoQuery, ISqliteOrmTransaction } from "./sqliteorm-types";
 
@@ -24,19 +24,13 @@ type IIndexCreate = {
 export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   readonly dbInstance: DatabaseSync;
   readonly tableName: IOptions["tableName"];
+  private isDeleteExpiredRecordsRunning = false;
 
   private readonly queriableCoreFields: string[] = columnsArrayStatic.filter((f) => {
     return f !== SqliteOrmCoreColumnStatic.tbl_additional_items_content;
   });
 
   private readonly coreFields = [...columnsArrayStatic];
-
-  private readonly internalIndexes = {
-    [SqliteOrmCoreColumnStatic.dangerouslyExpireAt]: {
-      indexName: `${SqliteOrmCoreColumnStatic.dangerouslyExpireAt}_index`,
-      fields: [SqliteOrmCoreColumnStatic.dangerouslyExpireAt],
-    },
-  };
 
   constructor(opt: IOptions) {
     this.dbInstance = new DatabaseSync(opt.dbPath, { timeout: 5000 });
@@ -64,10 +58,14 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
   async deleteExpiredRecords({ limit = 500 }: { limit?: number } = {}) {
     try {
+      if (this.isDeleteExpiredRecordsRunning) return;
+
+      this.isDeleteExpiredRecordsRunning = true;
+
       const nowDate = new Date().toISOString();
 
       const indexName01 = this.composeFullNameOfIndex({
-        indexName: this.internalIndexes[SqliteOrmCoreColumnStatic.dangerouslyExpireAt].indexName,
+        indexName: SqliteOrmInternalIndex[SqliteOrmCoreColumnStatic.dangerouslyExpireAt].indexName,
       });
 
       const sql01 = [
@@ -95,10 +93,14 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
         "@deleteExpiredRecords": true,
         deletedCount: changesData.changes,
       });
+
+      this.isDeleteExpiredRecordsRunning = false;
+
       return {
         deletedCount: changesData.changes,
       };
     } catch (error) {
+      this.isDeleteExpiredRecordsRunning = false;
       LoggingService.error(error);
       return null;
     }
@@ -124,7 +126,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   private async createInternalIndexes() {
-    for (const item of Object.values(this.internalIndexes)) {
+    for (const item of Object.values(SqliteOrmInternalIndex)) {
       try {
         await this.createIndex({
           indexName: item.indexName,
