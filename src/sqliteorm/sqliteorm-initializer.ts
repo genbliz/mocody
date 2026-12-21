@@ -9,24 +9,19 @@ import type { ISqliteOrmMangoQuery, ISqliteOrmTransaction, PeriodicSyncControlle
 const concurrency = throat(1);
 
 type IOptions<T = any> = {
-  localSqliteDbConfig?: {
+  localSqliteDbConfig: {
     fileName: string;
     folderFullPath: string;
     isEnabled: boolean;
+    /** Default is `documents` */
+    dbTableName?: "documents" & (string & {});
     canRunPeriodicExpireRecordsCleanup?: boolean;
   };
-  remoteProxyConnectionConfig?: {
-    /**
-     * proxy sample: http://127.0.0.1:8701/db-sync
-     *
-     * proxy sample: http://sync.example.com/db-sync
-     */
-    connectionUrl: string;
+  liveSyncConfig?: {
+    pushUrl?: string;
+    pullUrl?: string;
     token?: string;
     isEnabled: boolean;
-  };
-  syncConfig?: {
-    isLiveSync?: boolean;
     /**
      * eg: 60_000 (sixty seconds)
      */
@@ -45,7 +40,7 @@ type IOptions<T = any> = {
      * eg: filterSelector: { tenantId: { $eq: "ax1234" } }
      */
     filterSelector?: { [field: string]: { $eq: string } };
-    isSyncFilterSelectorRequired: boolean;
+    isSyncFilterSelectorRequired?: boolean;
   };
   syncCallbackConfig?: {
     recordCreated?: (data: T) => Promise<void>;
@@ -60,12 +55,16 @@ type IOptions<T = any> = {
 export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   private _sqlInstance: SqliteOrm<T> | undefined;
   private readonly baseConfig: IOptions<T>;
+  private dbTableName: string = "documents";
+
   private cleanupTimer: NodeJS.Timeout | undefined;
   private cleanupIntervalMs: number = 60_000;
-  private readonly dbTableName: ConstructorParameters<typeof SqliteOrm>[number]["tableName"] = "documents";
 
-  constructor(baseConfig: IOptions) {
-    this.baseConfig = baseConfig;
+  constructor(opt: IOptions) {
+    this.baseConfig = opt;
+    if (opt.localSqliteDbConfig.dbTableName) {
+      this.dbTableName = opt.localSqliteDbConfig.dbTableName;
+    }
   }
 
   async sqliteorm_deleteIndex({ indexName }: { indexName: string }) {
