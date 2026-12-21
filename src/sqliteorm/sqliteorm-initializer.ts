@@ -334,7 +334,9 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       this.sqliteorm_scheduleExpiredRecordsCleanup();
     }
 
-    this.sqliteorm_scheduleDataSync();
+    if (this.baseConfig.purpose === "PUSH") {
+      this.sqliteorm_scheduleDataSyncToRemote();
+    }
 
     return Promise.resolve(this._sqlInstance);
   }
@@ -570,11 +572,11 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
       this.isFetchAndSyncDataChangesRunning = false;
 
-      this.sqliteorm_scheduleDataSync();
+      this.sqliteorm_scheduleDataSyncToRemote();
     } catch (error) {
       this.isFetchAndSyncDataChangesRunning = false;
       LoggingService.error(error);
-      this.sqliteorm_scheduleDataSync();
+      this.sqliteorm_scheduleDataSyncToRemote();
     }
   }
 
@@ -585,7 +587,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     }
   }
 
-  private sqliteorm_scheduleDataSync() {
+  private sqliteorm_scheduleDataSyncToRemote() {
     this.resetLiveSync();
 
     if (!this._sqlInstance) return;
