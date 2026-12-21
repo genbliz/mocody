@@ -25,7 +25,7 @@ interface IOptionsBase {
     folderFullPath: string;
     isEnabled: boolean;
     /** Default is `documents` */
-    dbTableName?: "documents" & (string & {});
+    dbTableName?: "documents" | (string & {});
     canRunPeriodicExpireRecordsCleanup: boolean;
   };
   indexes?: { indexName: string; fields: string[] }[];
@@ -439,7 +439,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return [nowDate, randId].join("-");
   }
 
-  async sqliteorm_createForSync({ validatedData, operation }: { validatedData: any; operation: string }) {
+  async sqliteorm_createForSync({ data, operation }: { data: any; operation: string }) {
     const isValidOp = Object.values(SqliteOrmSyncOperationEnum)
       .map((f) => `${f}`.trim())
       .includes(operation);
@@ -449,13 +449,13 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     }
 
     const data01 = {
-      ...validatedData,
+      ...data,
       [SqliteOrmCoreColumnStatic.id]: this.createSyncDataId(),
       //
-      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_original_id]: validatedData[SqliteOrmCoreColumnStatic.id],
+      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_original_id]: data[SqliteOrmCoreColumnStatic.id],
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status]: SqliteOrmSyncStatusEnum.PENDING,
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_operation]: operation,
-      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_item_data]: validatedData,
+      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_item_data]: data,
     };
     const result = await this.sqliteorm_create_BASE({
       validatedData: data01,
