@@ -16,7 +16,10 @@ type IOptions = {
 
 type IDbParams = number | string | null;
 
-type IIndexCreate = { indexName: string; fields: string[] };
+type IIndexCreate = {
+  indexName: string;
+  fields: string[];
+};
 
 export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   readonly dbInstance: DatabaseSync;
@@ -547,17 +550,17 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     return this.coreFields.join(", ");
   }
 
-  async queryReady<Tl = T>(mangoQuery: ISqliteOrmMangoQuery<Tl>) {
-    const queryOpt = compileMangoToSqlite(mangoQuery);
+  async queryReady<Tl = T>(query: ISqliteOrmMangoQuery<Tl>) {
+    const queryOpt = compileMangoToSqlite(query);
     let indexNameInclude = "";
 
-    if (mangoQuery?.useIndex) {
-      const indexName01 = this.composeFullNameOfIndex({ indexName: mangoQuery.useIndex });
+    if (query?.useIndex) {
+      const indexName01 = this.composeFullNameOfIndex({ indexName: query.useIndex });
       indexNameInclude = `INDEXED BY ${indexName01}`;
     }
 
     const fields01 = this.prepareProjection({
-      fields: mangoQuery.fields,
+      fields: query.fields,
       itemsPath: SqliteOrmCoreColumnStatic.tbl_additional_items_content,
     });
 
