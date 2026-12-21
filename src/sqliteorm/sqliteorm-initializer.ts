@@ -456,6 +456,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status]: SqliteOrmSyncStatusEnum.PENDING,
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_operation]: operation,
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_item_data]: data,
+      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_created_at]: new Date().toISOString(),
     };
     const result = await this.sqliteorm_create_BASE({
       validatedData: data01,
@@ -503,6 +504,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       // if (!(filterSelector && Object.keys(filterSelector).length)) return;
       if (!pushUrl) return;
       if (!token) return;
+
       this.isFetchAndSyncDataChangesRunning = true;
 
       const limit = batchSize || 50;
@@ -571,34 +573,30 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       }
 
       this.isFetchAndSyncDataChangesRunning = false;
-
-      this.sqliteorm_scheduleDataSyncToRemote();
     } catch (error) {
       this.isFetchAndSyncDataChangesRunning = false;
       LoggingService.error(error);
-      this.sqliteorm_scheduleDataSyncToRemote();
-    }
-  }
-
-  private resetLiveSync() {
-    if (this.syncTimer) {
-      clearTimeout(this.syncTimer);
-      this.syncTimer = null;
     }
   }
 
   private sqliteorm_scheduleDataSyncToRemote() {
-    this.resetLiveSync();
-
     if (!this._sqlInstance) return;
     if (this.baseConfig.purpose !== "PUSH") return;
 
     if (!this.baseConfig?.livePushConfig?.isEnabled) return;
 
+    if (this.syncTimer) {
+      clearInterval(this.syncTimer);
+      this.syncTimer = null;
+    }
+
     const syncIntervalMs = this.baseConfig.livePushConfig?.heartbeat || this.syncIntervalMs;
 
-    this.syncTimer = setTimeout(() => {
-      this.fetchAndSyncDataChanges().catch(() => {});
+    this.syncTimer = setInterval(() => {
+      LoggingService.log("SqliteOrm: Running sqliteorm_scheduleDataSyncToRemote");
+      if (!this.isFetchAndSyncDataChangesRunning) {
+        this.fetchAndSyncDataChanges().catch(() => {});
+      }
     }, syncIntervalMs);
 
     this.syncTimer.unref();

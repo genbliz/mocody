@@ -24,4 +24,12 @@ export const SqliteOrmInternalIndex = {
     indexName: `${SqliteOrmAdditionalSyncColumnStatic.tbl__sync_operation}_index`,
     fields: [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_operation],
   },
+  [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status]: {
+    indexName: `${SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status}_index`,
+    fields: [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status],
+  },
+  [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_created_at]: {
+    indexName: `${SqliteOrmAdditionalSyncColumnStatic.tbl__sync_created_at}_index`,
+    fields: [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_created_at],
+  },
 };
