@@ -25,15 +25,15 @@ interface IOptionsBase {
     folderFullPath: string;
     isEnabled: boolean;
     /** Default is `documents` */
-    dbTableName?: "documents" | (string & {});
+    dbTableName?: "documents" | "documents_sync_changes" | (string & {});
     canRunPeriodicExpireRecordsCleanup: boolean;
   };
   indexes?: { indexName: string; fields: string[] }[];
 }
 
 interface IOptionSync extends IOptionsBase {
-  purpose: "PUSH";
-  syncCallbackConfig?: never;
+  purpose: "SYNC_PUSH";
+  actionCallbackHooks?: never;
   livePushConfig?: {
     isEnabled: boolean;
     pushUrl?: string;
@@ -55,17 +55,17 @@ interface IOptionSync extends IOptionsBase {
     /**
      * eg: filterSelector: { tenantId: { $eq: "ax1234" } }
      */
-    filterSelector: {
+    filterSelector?: {
       [field: string]: { $eq: string } | { $in: string[] } | { $between: [string, string] };
     };
-    filterSort: { [field: string]: "asc" | "desc" };
+    filterSort?: { [field: string]: "asc" | "desc" };
     isSyncFilterSelectorRequired?: boolean;
   };
 }
 
 interface IOptionCore<T> extends IOptionsBase {
   purpose: "SAVE_AND_PULL";
-  liveSyncConfig?: never;
+  livePushConfig?: never;
   actionCallbackHooks?: {
     isEnabled: boolean;
     recordCreated?: (data: T, operation: string) => Promise<void>;
@@ -92,8 +92,12 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
   constructor(opt: IOptions) {
     this.baseConfig = opt;
-    if (opt.localSqliteDbConfig.dbTableName) {
+    if (opt.localSqliteDbConfig?.dbTableName) {
       this.dbTableName = opt.localSqliteDbConfig.dbTableName;
+    } else {
+      if (opt.purpose === "SYNC_PUSH") {
+        this.dbTableName = "documents_sync_changes";
+      }
     }
   }
 
@@ -334,9 +338,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       this.sqliteorm_scheduleExpiredRecordsCleanup();
     }
 
-    if (this.baseConfig.purpose === "PUSH") {
-      this.sqliteorm_scheduleDataSyncToRemote();
-    }
+    this.sqliteorm_scheduleDataSyncToRemote();
 
     return Promise.resolve(this._sqlInstance);
   }
@@ -492,7 +494,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
   private async fetchAndSyncDataChanges() {
     try {
-      if (this.baseConfig.purpose !== "PUSH") return;
+      if (this.baseConfig.purpose !== "SYNC_PUSH") return;
       if (this.isFetchAndSyncDataChangesRunning) return;
 
       const livePushConfig = this.baseConfig.livePushConfig;
@@ -507,7 +509,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
       this.isFetchAndSyncDataChangesRunning = true;
 
-      const limit = batchSize || 50;
+      const limit = Math.max(batchSize || 100, 100);
 
       const filterSelector01 = { ...filterSelector };
 
@@ -515,10 +517,15 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
         $in: [SqliteOrmSyncStatusEnum.PENDING, SqliteOrmSyncStatusEnum.REJECTED],
       };
 
+      LoggingService.logAsString({
+        "@fetchAndSyncDataChanges": true,
+        filterSelector01,
+      });
+
       const toSyncesultLists = await this.sqliteorm_find<T>({
         queryOption: {
           selector: filterSelector01 as any,
-          sort: filterSort ? [filterSort] : undefined,
+          sort: filterSort && Object.keys(filterSort).length ? [filterSort] : undefined,
           limit,
         },
       });
@@ -550,25 +557,27 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
       LoggingService.logAsString({ resultsRemote });
 
-      for (const result of resultsRemote) {
-        try {
-          if (result?.requestId) {
-            const dataSyncOriginal = bodyData01.get(result.requestId);
-            if (dataSyncOriginal) {
-              const syncStatus = result.accepted ? SqliteOrmSyncStatusEnum.ACCEPTED : SqliteOrmSyncStatusEnum.REJECTED;
+      if (resultsRemote?.length) {
+        for (const result of resultsRemote) {
+          try {
+            if (result?.requestId) {
+              const dataSyncOriginal = bodyData01.get(result.requestId);
+              if (dataSyncOriginal) {
+                const syncStatus = result.accepted ? SqliteOrmSyncStatusEnum.ACCEPTED : SqliteOrmSyncStatusEnum.REJECTED;
 
-              await this.sqliteorm_update({
-                dataId: dataSyncOriginal.id,
-                featureEntity: dataSyncOriginal.featureEntity,
-                validatedData: {
-                  ...dataSyncOriginal,
-                  [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status]: syncStatus,
-                },
-              });
+                await this.sqliteorm_update({
+                  dataId: dataSyncOriginal.id,
+                  featureEntity: dataSyncOriginal.featureEntity,
+                  validatedData: {
+                    ...dataSyncOriginal,
+                    [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status]: syncStatus,
+                  },
+                });
+              }
             }
+          } catch (error) {
+            LoggingService.error(error);
           }
-        } catch (error) {
-          LoggingService.error(error);
         }
       }
 
@@ -580,9 +589,13 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   private sqliteorm_scheduleDataSyncToRemote() {
-    if (!this._sqlInstance) return;
-    if (this.baseConfig.purpose !== "PUSH") return;
+    LoggingService.log({
+      "@sqliteorm_scheduleDataSyncToRemote": true,
+      livePushConfig: this.baseConfig["livePushConfig"],
+    });
 
+    if (!this._sqlInstance) return;
+    if (this.baseConfig.purpose !== "SYNC_PUSH") return;
     if (!this.baseConfig?.livePushConfig?.isEnabled) return;
 
     if (this.syncTimer) {
@@ -590,7 +603,10 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       this.syncTimer = null;
     }
 
-    const syncIntervalMs = this.baseConfig.livePushConfig?.heartbeat || this.syncIntervalMs;
+    const syncInterval01 = this.baseConfig.livePushConfig?.heartbeat || this.syncIntervalMs;
+    const syncIntervalMs = Math.max(Math.min(syncInterval01, 10_000), Math.min(syncInterval01, 300_000));
+
+    LoggingService.log({ syncIntervalMs });
 
     this.syncTimer = setInterval(() => {
       LoggingService.log("SqliteOrm: Running sqliteorm_scheduleDataSyncToRemote");
