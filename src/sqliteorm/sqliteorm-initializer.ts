@@ -351,11 +351,14 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
             fields: indexItem.fields,
             indexName: indexItem.indexName,
           });
-          LoggingService.log({
-            indexItem,
-            domain,
-            indexItem_result,
-          });
+          if (indexItem_result) {
+            //
+          }
+          // LoggingService.log({
+          //   indexItem,
+          //   domain,
+          //   indexItem_result,
+          // });
         } catch (error) {
           LoggingService.error(error);
         }

@@ -282,35 +282,44 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   private async prepare_get({ sql, params }: { sql: string; params: IDbParams[] }) {
-    LoggingService.logAsString({
-      "@prepare_get": true,
-      sql: this.flattenToSingleLine(sql),
-      params,
-    });
+    // LoggingService.logAsString({
+    //   "@prepare_get": true,
+    //   sql: this.flattenToSingleLine(sql),
+    //   params,
+    // });
     const result = this.dbInstance.prepare(sql).get(...params);
+    LoggingService.log({ "@prepare_get": true, RAW_result: result });
     return await Promise.resolve(result);
   }
 
   private async prepare_all({ sql, params }: { sql: string; params: IDbParams[] }) {
-    LoggingService.logAsString({
-      "@prepare_all": true,
-      sql: this.flattenToSingleLine(sql),
-      params,
-    });
+    // LoggingService.logAsString({
+    //   "@prepare_all": true,
+    //   sql: this.flattenToSingleLine(sql),
+    //   params,
+    // });
     const result = this.dbInstance.prepare(sql).all(...params);
+
+    LoggingService.log({
+      "@prepare_all": true,
+      RAW_result_TYPE: typeof result,
+      RAW_result: result,
+    });
     return await Promise.resolve(result);
   }
 
   private async prepare_run({ sql, params }: { sql: string; params: IDbParams[] }) {
-    LoggingService.logAsString({
-      "@prepare_run": true,
-      sql: this.flattenToSingleLine(sql),
-      params,
-    });
+    // LoggingService.logAsString({
+    //   "@prepare_run": true,
+    //   sql: this.flattenToSingleLine(sql),
+    //   params,
+    // });
     const result = this.dbInstance.prepare(sql).run(...params);
+    LoggingService.log({ "@prepare_run": true, RAW_result: result });
     return await Promise.resolve(result);
   }
 
+  //@ts-ignore
   private flattenToSingleLine(input: string): string {
     return input
       .replace(/(['"])\s*\+\s*\1/g, "")
@@ -325,41 +334,23 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     return JSON.parse(JSON.stringify(obj)) as Tl;
   }
 
-  private streadDataOutput<Tl = T>(result: Record<string, SQLOutputValue>) {
-    const result01 = this.streadDataOutputBase(result);
-
-    const values01 = (() => {
-      if (!result01?.tbl_additional_items_content) return {};
-      if (typeof result01.tbl_additional_items_content === "object") return result01.tbl_additional_items_content;
-      return {};
-    })();
-
-    // LoggingService.logAsString({ "@streadDataOutput": true, values01 });
-
-    return this.toPlainObject<Tl>({
-      ...result01,
-      ...values01,
-      id: result01.id,
-      featureEntity: result01.featureEntity,
-      dangerouslyExpireAt: result01.dangerouslyExpireAt || undefined,
-      dangerouslyExpireAtTTL: result01.dangerouslyExpireAtTTL || undefined,
-      [SqliteOrmCoreColumnStatic._compositeId]: undefined,
-      [SqliteOrmCoreColumnStatic.tbl_additional_items_content]: undefined,
-    });
-  }
-
-  private streadDataOutputBase(result: Record<string, SQLOutputValue>) {
+  private extractKeyAndOutput<Tl = T>({ result, fields }: { result: Record<string, SQLOutputValue>; fields: string[] }): Tl {
     const item01 = result[SqliteOrmCoreColumnStatic.tbl_additional_items_content];
 
     const values01 = (() => {
-      if (!item01) return null;
-      if (Buffer.isBuffer(item01)) return JSON.parse(item01.toString());
-      if (typeof item01 === "object") return JSON.parse(JSON.stringify(item01));
-      if (typeof item01 === "string") return JSON.parse(item01);
-      return item01.toString();
+      try {
+        if (!item01) return null;
+        if (Buffer.isBuffer(item01)) return JSON.parse(item01.toString());
+        if (typeof item01 === "object") return JSON.parse(JSON.stringify(item01));
+        if (typeof item01 === "string") return JSON.parse(item01);
+        return null;
+      } catch (error) {
+        LoggingService.error(error);
+        return null;
+      }
     })();
 
-    if (!values01) {
+    if (!(values01 && typeof values01 === "object")) {
       return {
         ...result,
         _compositeId: result[SqliteOrmCoreColumnStatic._compositeId],
@@ -368,17 +359,28 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
         dangerouslyExpireAt: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAt],
         dangerouslyExpireAtTTL: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAtTTL],
         [SqliteOrmCoreColumnStatic.tbl_additional_items_content]: undefined,
-      };
+      } as Tl;
     }
 
+    const additionalValues: Record<string, any> = {};
+
+    fields.forEach((field) => {
+      const val01 = values01[field];
+
+      if (val01 !== undefined) {
+        additionalValues[field] = val01;
+      }
+    });
+
     return {
+      ...additionalValues,
       _compositeId: result[SqliteOrmCoreColumnStatic._compositeId],
       id: result[SqliteOrmCoreColumnStatic.id],
       featureEntity: result[SqliteOrmCoreColumnStatic.featureEntity],
       dangerouslyExpireAt: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAt],
       dangerouslyExpireAtTTL: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAtTTL],
-      [SqliteOrmCoreColumnStatic.tbl_additional_items_content]: values01,
-    };
+      [SqliteOrmCoreColumnStatic.tbl_additional_items_content]: undefined,
+    } as Tl;
   }
 
   async getByIdStrict(params: Parameters<typeof this.getById>[number]) {
@@ -392,7 +394,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   async findOneById({ dataId, fields, featureEntity }: { dataId: string; fields?: string[]; featureEntity: string }) {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ dataId, featureEntity });
 
-    const fields01 = this.prepareProjection({
+    const { out_fields, sql_fields } = this.prepareProjection({
       fields,
       itemsPath: SqliteOrmCoreColumnStatic.tbl_additional_items_content,
     });
@@ -401,7 +403,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const sql = [
       //
-      `SELECT ${fields01}`,
+      `SELECT ${sql_fields}`,
       `FROM "${this.tableName}"`,
       `WHERE ${SqliteOrmCoreColumnStatic._compositeId} = ?`,
       `AND ${SqliteOrmCoreColumnStatic.featureEntity} = ?`,
@@ -414,7 +416,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     if (!result) return null;
 
-    return this.streadDataOutputBase(result);
+    return this.extractKeyAndOutput({ fields: out_fields, result });
   }
 
   async getById({ dataId, fields, featureEntity }: { dataId: string; fields?: string[]; featureEntity: string }) {
@@ -425,8 +427,8 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       fields,
       featureEntity,
     });
-    if (!result) return null;
-    return this.streadDataOutput(result);
+
+    return result;
   }
 
   async update({ dataId, updateData, featureEntity }: { dataId: string; updateData: T; featureEntity: string }) {
@@ -512,14 +514,14 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       return this.composeNativeId({ dataId, featureEntity });
     });
 
-    const fields01 = this.prepareProjection({
+    const { out_fields, sql_fields } = this.prepareProjection({
       fields,
       itemsPath: SqliteOrmCoreColumnStatic.tbl_additional_items_content,
     });
 
     const sql = [
       //
-      `SELECT ${fields01}`,
+      `SELECT ${sql_fields}`,
       `FROM "${this.tableName}"`,
       `WHERE ${SqliteOrmCoreColumnStatic._compositeId} IN (${placeholders})`,
       `AND ${SqliteOrmCoreColumnStatic.featureEntity} = ?`,
@@ -531,14 +533,17 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       sql,
       params: [...dataIdsParamsComp, featureEntity],
     });
-    const results = rows.map((k) => this.streadDataOutput(k));
+
+    const results = rows.map((result) => this.extractKeyAndOutput({ fields: out_fields, result }));
     return results;
   }
 
   private prepareProjection({ fields, itemsPath }: { fields?: string[]; itemsPath: string }) {
     const projs: string[] = [];
+    const outFields: string[] = [];
 
     fields?.forEach((fieldName) => {
+      outFields.push(fieldName);
       if (this.queriableCoreFields.includes(fieldName)) {
         projs.push(fieldName);
       } else {
@@ -547,9 +552,16 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     });
 
     if (projs?.length) {
-      return projs.join(", ");
+      return {
+        sql_fields: [...projs, itemsPath].join(", "),
+        out_fields: outFields,
+      };
     }
-    return this.coreFields.join(", ");
+
+    return {
+      sql_fields: [...this.coreFields, itemsPath].join(", "),
+      out_fields: outFields,
+    };
   }
 
   async queryReady<Tl = T>(query: ISqliteOrmMangoQuery<Tl>) {
@@ -561,14 +573,14 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       indexNameInclude = `INDEXED BY ${indexName01}`;
     }
 
-    const fields01 = this.prepareProjection({
+    const { sql_fields, out_fields } = this.prepareProjection({
       fields: query.fields,
       itemsPath: SqliteOrmCoreColumnStatic.tbl_additional_items_content,
     });
 
     const sql01 = [
       //
-      `SELECT ${fields01}`,
+      `SELECT ${sql_fields}`,
       `FROM ${this.tableName} ${indexNameInclude}`,
       `WHERE ${queryOpt.where}`,
     ];
@@ -597,7 +609,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     LoggingService.logAsString({ rows });
 
-    const results = rows.map((k) => this.streadDataOutput<Tl>(k));
+    const results = rows.map((result) => this.extractKeyAndOutput<Tl>({ fields: out_fields, result }));
     LoggingService.logAsString({ results });
     return results;
   }
@@ -731,3 +743,69 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     throw new MocodyGenericError("Could not delete");
   }
 }
+
+/*
+
+  private streadDataOutput<Tl = T>(result: Record<string, SQLOutputValue>) {
+    const result01 = this.streadDataOutputBase(result);
+
+    const values01 = (() => {
+      if (!result01?.tbl_additional_items_content) return {};
+      if (typeof result01.tbl_additional_items_content === "object") return result01.tbl_additional_items_content;
+      return {};
+    })();
+
+    // LoggingService.logAsString({ "@streadDataOutput": true, values01 });
+
+    return this.toPlainObject<Tl>({
+      ...result01,
+      ...values01,
+      id: result01.id,
+      featureEntity: result01.featureEntity,
+      dangerouslyExpireAt: result01.dangerouslyExpireAt || undefined,
+      dangerouslyExpireAtTTL: result01.dangerouslyExpireAtTTL || undefined,
+      [SqliteOrmCoreColumnStatic._compositeId]: undefined,
+      [SqliteOrmCoreColumnStatic.tbl_additional_items_content]: undefined,
+    });
+  }
+
+  private streadDataOutputBase(result: Record<string, SQLOutputValue>) {
+    const item01 = result[SqliteOrmCoreColumnStatic.tbl_additional_items_content];
+
+    LoggingService.log({
+      "@streadDataOutputBase": true,
+      item01__TYPE: typeof item01,
+    });
+
+    const values01 = (() => {
+      if (!item01) return null;
+      if (Buffer.isBuffer(item01)) return JSON.parse(item01.toString());
+      if (typeof item01 === "object") return JSON.parse(JSON.stringify(item01));
+      if (typeof item01 === "string") return JSON.parse(item01);
+      return item01.toString();
+    })();
+
+    if (!values01) {
+      return {
+        ...result,
+        _compositeId: result[SqliteOrmCoreColumnStatic._compositeId],
+        id: result[SqliteOrmCoreColumnStatic.id],
+        featureEntity: result[SqliteOrmCoreColumnStatic.featureEntity],
+        dangerouslyExpireAt: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAt],
+        dangerouslyExpireAtTTL: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAtTTL],
+        [SqliteOrmCoreColumnStatic.tbl_additional_items_content]: undefined,
+      };
+    }
+
+    return {
+      _compositeId: result[SqliteOrmCoreColumnStatic._compositeId],
+      id: result[SqliteOrmCoreColumnStatic.id],
+      featureEntity: result[SqliteOrmCoreColumnStatic.featureEntity],
+      dangerouslyExpireAt: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAt],
+      dangerouslyExpireAtTTL: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAtTTL],
+      [SqliteOrmCoreColumnStatic.tbl_additional_items_content]: values01,
+    };
+  }
+
+
+*/
