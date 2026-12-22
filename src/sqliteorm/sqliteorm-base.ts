@@ -362,6 +362,18 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       } as Tl;
     }
 
+    if (!fields?.length) {
+      return {
+        ...values01,
+        _compositeId: result[SqliteOrmCoreColumnStatic._compositeId],
+        id: result[SqliteOrmCoreColumnStatic.id],
+        featureEntity: result[SqliteOrmCoreColumnStatic.featureEntity],
+        dangerouslyExpireAt: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAt],
+        dangerouslyExpireAtTTL: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAtTTL],
+        [SqliteOrmCoreColumnStatic.tbl_additional_items_content]: undefined,
+      } as Tl;
+    }
+
     const additionalValues: Record<string, any> = {};
 
     fields.forEach((field) => {
@@ -554,13 +566,13 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     if (projs?.length) {
       return {
         sql_fields: [...projs, itemsPath].join(", "),
-        out_fields: outFields,
+        out_fields: [...outFields],
       };
     }
 
     return {
       sql_fields: [...this.coreFields, itemsPath].join(", "),
-      out_fields: outFields,
+      out_fields: [],
     };
   }
 
