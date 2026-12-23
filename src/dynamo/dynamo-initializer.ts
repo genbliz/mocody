@@ -32,7 +32,8 @@ const concurrency = throat(1);
 
 type IOptions<T = any> = {
   dynamoClientConfig: DynamoDBClientConfig;
-  syncCallbackConfig?: {
+  actionCallbackHooks?: {
+    isEnabled: boolean;
     recordCreated?: (data: any) => Promise<void>;
     recordUpdated?: (data: any) => Promise<void>;
     recordDeleted?: (data: any) => Promise<void>;
@@ -126,11 +127,13 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
   async dynamo_Create(params: Parameters<typeof this.dynamo_CreateBase>[number]) {
     const data01 = await this.dynamo_CreateBase<T>(params);
 
-    if (typeof this.baseConfig.syncCallbackConfig?.recordCreated === "function") {
-      try {
-        await this.baseConfig.syncCallbackConfig.recordCreated(data01);
-      } catch (error) {
-        LoggingService.error(error);
+    if (this.baseConfig.actionCallbackHooks?.isEnabled) {
+      if (typeof this.baseConfig.actionCallbackHooks?.recordCreated === "function") {
+        try {
+          await this.baseConfig.actionCallbackHooks.recordCreated(data01);
+        } catch (error) {
+          LoggingService.error(error);
+        }
       }
     }
     return data01;
@@ -187,11 +190,13 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
   async dynamo_Update(params: Parameters<typeof this.dynamo_UpdateBase>[number]) {
     const data01 = await this.dynamo_UpdateBase<T>(params);
 
-    if (typeof this.baseConfig.syncCallbackConfig?.recordUpdated === "function") {
-      try {
-        await this.baseConfig.syncCallbackConfig.recordUpdated(data01);
-      } catch (error) {
-        LoggingService.error(error);
+    if (this.baseConfig.actionCallbackHooks?.isEnabled) {
+      if (typeof this.baseConfig.actionCallbackHooks?.recordUpdated === "function") {
+        try {
+          await this.baseConfig.actionCallbackHooks.recordUpdated(data01);
+        } catch (error) {
+          LoggingService.error(error);
+        }
       }
     }
     return data01;
@@ -235,11 +240,13 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
       if (!isPassed) return null;
     }
 
-    if (typeof this.baseConfig.syncCallbackConfig?.recordFindOne === "function") {
-      try {
-        await this.baseConfig.syncCallbackConfig.recordFindOne(item);
-      } catch (error) {
-        LoggingService.error(error);
+    if (this.baseConfig.actionCallbackHooks?.isEnabled) {
+      if (typeof this.baseConfig.actionCallbackHooks?.recordFindOne === "function") {
+        try {
+          await this.baseConfig.actionCallbackHooks.recordFindOne(item);
+        } catch (error) {
+          LoggingService.error(error);
+        }
       }
     }
     return item;
@@ -293,11 +300,13 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
   async dynamo_deleteById<T>(params: Parameters<typeof this.dynamo_deleteByIdBase>[number]) {
     const result01 = await this.dynamo_deleteByIdBase<T>(params);
 
-    if (typeof this.baseConfig.syncCallbackConfig?.recordDeleted === "function") {
-      try {
-        await this.baseConfig.syncCallbackConfig.recordDeleted(result01);
-      } catch (error) {
-        LoggingService.error(error);
+    if (this.baseConfig.actionCallbackHooks?.isEnabled) {
+      if (typeof this.baseConfig.actionCallbackHooks?.recordDeleted === "function") {
+        try {
+          await this.baseConfig.actionCallbackHooks.recordDeleted(result01);
+        } catch (error) {
+          LoggingService.error(error);
+        }
       }
     }
     return result01;
