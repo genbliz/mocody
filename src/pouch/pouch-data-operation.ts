@@ -1,7 +1,12 @@
-import { MocodyUtil } from "../helpers/mocody-utils";
+import Joi from "joi";
+import { coreSchemaDefinition, type IMocodyCoreEntityModel } from "../core/base-schema";
+import { getJoiValidationErrors, type ISchema, type ISchemaMap } from "../helpers/base-joi-helper";
 import { SettingDefaults } from "../helpers/constants";
-import { UtilService } from "../helpers/util-service";
+import { MocodyErrorUtilsService, MocodyGenericError } from "../helpers/errors";
 import { LoggingService } from "../helpers/logging-service";
+import { MocodyUtil } from "../helpers/mocody-utils";
+import { UtilService } from "../helpers/util-service";
+import { RepoModel } from "../model";
 import type {
   IMocodyFieldAliases,
   IMocodyFieldCondition,
@@ -12,13 +17,8 @@ import type {
   IMocodyQueryIndexOptionsNoPaging,
   IMocodyTransactionPrepare,
 } from "../type";
-import { RepoModel } from "../model";
-import Joi from "joi";
-import type { MocodyInitializerPouch } from "./pouch-initializer";
-import { coreSchemaDefinition, type IMocodyCoreEntityModel } from "../core/base-schema";
-import { MocodyErrorUtilsService, MocodyGenericError } from "../helpers/errors";
-import { getJoiValidationErrors, type ISchema, type ISchemaMap } from "../helpers/base-joi-helper";
 import { PouchFilterQueryOperation } from "./pouch-filter-query-operation";
+import type { MocodyInitializerPouch } from "./pouch-initializer";
 import { PouchManageTable } from "./pouch-manage-table";
 
 interface IOptions<T extends IMocodyCoreEntityModel> {
@@ -178,30 +178,8 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     return dataMust;
   }
 
-  private _mocody_withConditionPassed({
-    item,
-    withCondition,
-  }: {
-    item: any;
-    withCondition?: IMocodyFieldCondition<T> | undefined | null;
-  }) {
-    if (item && typeof item === "object" && withCondition?.length) {
-      const isPassed = withCondition.every(({ field, equals }) => {
-        return item[field] !== undefined && item[field] === equals;
-      });
-      return isPassed;
-    }
-    return true;
-  }
-
-  private _mocody_checkValidateMustBeAnObjectDataType(data: unknown) {
-    if (!data || typeof data !== "object") {
-      throw this._mocody_createGenericError(`Data MUST be valid object`);
-    }
-  }
-
   private _mocody_checkValidateStrictRequiredFields(onDataObj: any) {
-    this._mocody_checkValidateMustBeAnObjectDataType(onDataObj);
+    MocodyUtil.mocody_checkValidateMustBeAnObjectDataType(onDataObj);
 
     const { strictRequiredFields } = this._mocody_getLocalVariables();
 
@@ -337,7 +315,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
       return null;
     }
-    const passed = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
+    const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb, withCondition });
     if (!passed) {
       return null;
     }
@@ -364,7 +342,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue && dataInDb._rev)) {
       throw this._mocody_createGenericError("Record does not exists");
     }
-    const passed = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
+    const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb, withCondition });
     if (!passed) {
       throw this._mocody_createGenericError("Update conditions NOT passed");
     }
@@ -463,7 +441,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     if (withCondition?.length) {
       dataMany?.forEach((item) => {
         if (item?.featureEntity === this._mocody_featureEntityValue) {
-          const passed = this._mocody_withConditionPassed({ item: item, withCondition });
+          const passed = MocodyUtil.mocody_withConditionPassed({ item: item, withCondition });
           if (passed) {
             const k = this._mocody_stripNonRequiredOutputData({
               dataObj: item,
@@ -624,6 +602,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
     });
 
     const queryDefDataOrdered = { ...query01, ...query02, ...query03 };
+
     const sort01: Array<{ [propName: string]: "asc" | "desc" }> = [];
 
     if (paramOption.sort === "desc") {
@@ -769,7 +748,7 @@ export class PouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
       throw this._mocody_createGenericError("Record does not exists");
     }
 
-    const passed01 = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
+    const passed01 = MocodyUtil.mocody_withConditionPassed({ item: dataInDb, withCondition });
     if (!passed01) {
       throw this._mocody_createGenericError("Record with conditions does not exists for deletion");
     }

@@ -1,7 +1,11 @@
-import { MocodyUtil } from "./../helpers/mocody-utils";
-import { SettingDefaults } from "./../helpers/constants";
-import { UtilService } from "./../helpers/util-service";
-import { LoggingService } from "./../helpers/logging-service";
+import Joi from "joi";
+import type { Document, FindOptions, SortDirection, TransactionOptions } from "mongodb";
+import { ReadConcern, ReadPreference, WriteConcern } from "mongodb";
+import type { IMocodyCoreEntityModel } from "../core/base-schema";
+import { coreSchemaDefinition } from "../core/base-schema";
+import { getJoiValidationErrors, type ISchema, type ISchemaMap } from "../helpers/base-joi-helper";
+import { MocodyErrorUtilsService, MocodyGenericError } from "../helpers/errors";
+import { RepoModel } from "../model";
 import type {
   IMocodyFieldAliases,
   IMocodyFieldCondition,
@@ -12,17 +16,13 @@ import type {
   IMocodyQueryIndexOptionsNoPaging,
   IMocodyTransactionPrepare,
 } from "../type";
-import { RepoModel } from "../model";
-import Joi from "joi";
-import type { IMocodyCoreEntityModel } from "../core/base-schema";
-import { coreSchemaDefinition } from "../core/base-schema";
-import { MocodyErrorUtilsService, MocodyGenericError } from "../helpers/errors";
-import { getJoiValidationErrors, type ISchema, type ISchemaMap } from "../helpers/base-joi-helper";
-import type { MocodyInitializerMongo } from "./mongo-initializer";
+import { SettingDefaults } from "./../helpers/constants";
+import { LoggingService } from "./../helpers/logging-service";
+import { MocodyUtil } from "./../helpers/mocody-utils";
+import { UtilService } from "./../helpers/util-service";
 import { MongoFilterQueryOperation } from "./mongo-filter-query-operation";
+import type { MocodyInitializerMongo } from "./mongo-initializer";
 import { MongoManageTable } from "./mongo-table-manager";
-import type { Document, FindOptions, SortDirection, TransactionOptions } from "mongodb";
-import { ReadConcern, ReadPreference, WriteConcern } from "mongodb";
 
 interface IOptions<T> {
   schemaDef: ISchemaMap;
@@ -40,7 +40,7 @@ type IModelBase = IMocodyCoreEntityModel;
 type IFullEntity<T> = IMocodyCoreEntityModel & T;
 type IFullEntityNative<T> = IMocodyCoreEntityModel & { _id: string } & T;
 
-export class MongoDataOperation<T> extends RepoModel<T> implements RepoModel<T> {
+export class MongoDataOperation<T extends IMocodyCoreEntityModel> extends RepoModel<T> implements RepoModel<T> {
   private readonly _mocody_partitionKeyFieldName: keyof Pick<IModelBase, "id"> = "id";
   private readonly _mocody_sortKeyFieldName: keyof Pick<IModelBase, "featureEntity"> = "featureEntity";
   //
@@ -150,30 +150,8 @@ export class MongoDataOperation<T> extends RepoModel<T> implements RepoModel<T> 
     return dataMust;
   }
 
-  private _mocody_withConditionPassed({
-    item,
-    withCondition,
-  }: {
-    item: Record<keyof T, any>;
-    withCondition?: IMocodyFieldCondition<T> | undefined | null;
-  }) {
-    if (item && typeof item === "object" && withCondition?.length) {
-      const isPassed = withCondition.every(({ field, equals }) => {
-        return item[field] !== undefined && item[field] === equals;
-      });
-      return isPassed;
-    }
-    return true;
-  }
-
-  private _mocody_checkValidateMustBeAnObjectDataType(data: unknown) {
-    if (!data || typeof data !== "object") {
-      throw this._mocody_createGenericError(`Data MUST be valid object`);
-    }
-  }
-
   private _mocody_checkValidateStrictRequiredFields(onDataObj: any) {
-    this._mocody_checkValidateMustBeAnObjectDataType(onDataObj);
+    MocodyUtil.mocody_checkValidateMustBeAnObjectDataType(onDataObj);
 
     const { strictRequiredFields } = this._mocody_getLocalVariables();
 
@@ -263,7 +241,7 @@ export class MongoDataOperation<T> extends RepoModel<T> implements RepoModel<T> 
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
       return null;
     }
-    const passed = this._mocody_withConditionPassed({ item: dataInDb as any, withCondition });
+    const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb as any, withCondition });
     if (!passed) {
       return null;
     }
@@ -338,7 +316,7 @@ export class MongoDataOperation<T> extends RepoModel<T> implements RepoModel<T> 
 
     if (withCondition?.length) {
       const dataFiltered = dataListInDb01.filter((item) => {
-        const passed = this._mocody_withConditionPassed({ item, withCondition });
+        const passed = MocodyUtil.mocody_withConditionPassed({ item, withCondition });
         return passed;
       });
       return dataFiltered;
@@ -437,7 +415,7 @@ export class MongoDataOperation<T> extends RepoModel<T> implements RepoModel<T> 
       throw this._mocody_createGenericError("Record does not exists");
     }
 
-    const passed = this._mocody_withConditionPassed({ item: dataInDb as any, withCondition });
+    const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb as any, withCondition });
     if (!passed) {
       throw this._mocody_createGenericError("Record with conditions does not exists");
     }
@@ -771,7 +749,7 @@ export class MongoDataOperation<T> extends RepoModel<T> implements RepoModel<T> 
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
       throw this._mocody_createGenericError("Record does not exists");
     }
-    const passed = this._mocody_withConditionPassed({ item: dataInDb as any, withCondition });
+    const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb as any, withCondition });
     if (!passed) {
       throw this._mocody_createGenericError("Record with conditions does not exists for deletion");
     }

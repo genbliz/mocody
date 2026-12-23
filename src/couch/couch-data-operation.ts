@@ -1,7 +1,9 @@
-import { MocodyUtil } from "./../helpers/mocody-utils";
-import { SettingDefaults } from "./../helpers/constants";
-import { UtilService } from "./../helpers/util-service";
-import { LoggingService } from "./../helpers/logging-service";
+import Joi from "joi";
+import type { IMocodyCoreEntityModel } from "../core/base-schema";
+import { coreSchemaDefinition } from "../core/base-schema";
+import { getJoiValidationErrors, type ISchema, type ISchemaMap } from "../helpers/base-joi-helper";
+import { MocodyErrorUtilsService, MocodyGenericError } from "../helpers/errors";
+import { RepoModel } from "../model";
 import type {
   IMocodyFieldAliases,
   IMocodyFieldCondition,
@@ -12,14 +14,12 @@ import type {
   IMocodyQueryIndexOptionsNoPaging,
   IMocodyTransactionPrepare,
 } from "../type";
-import { RepoModel } from "../model";
-import Joi from "joi";
-import type { MocodyInitializerCouch } from "./couch-initializer";
-import type { IMocodyCoreEntityModel } from "../core/base-schema";
-import { coreSchemaDefinition } from "../core/base-schema";
-import { MocodyErrorUtilsService, MocodyGenericError } from "../helpers/errors";
-import { getJoiValidationErrors, type ISchema, type ISchemaMap } from "../helpers/base-joi-helper";
+import { SettingDefaults } from "./../helpers/constants";
+import { LoggingService } from "./../helpers/logging-service";
+import { MocodyUtil } from "./../helpers/mocody-utils";
+import { UtilService } from "./../helpers/util-service";
 import { CouchFilterQueryOperation } from "./couch-filter-query-operation";
+import type { MocodyInitializerCouch } from "./couch-initializer";
 import { CouchManageTable } from "./couch-manage-table";
 
 interface IOptions<T> {
@@ -37,7 +37,7 @@ type IModelBase = IMocodyCoreEntityModel;
 
 type IFullEntity<T> = IMocodyCoreEntityModel & T;
 
-export class CouchDataOperation<T> extends RepoModel<T> implements RepoModel<T> {
+export class CouchDataOperation<T extends IMocodyCoreEntityModel> extends RepoModel<T> implements RepoModel<T> {
   private readonly _mocody_partitionKeyFieldName: keyof Pick<IModelBase, "id"> = "id";
   private readonly _mocody_sortKeyFieldName: keyof Pick<IModelBase, "featureEntity"> = "featureEntity";
   //
@@ -147,7 +147,7 @@ export class CouchDataOperation<T> extends RepoModel<T> implements RepoModel<T> 
   }): TData {
     const returnData = {} as any;
     if (dataObj && typeof dataObj === "object" && this._mocody_entityFieldsKeySet.size > 0) {
-      Object.entries({ ...dataObj }).forEach(([key, value]) => {
+      Object.entries(dataObj).forEach(([key, value]) => {
         if (this._mocody_entityFieldsKeySet.has(key as keyof T)) {
           if (excludeFields?.length) {
             if (!excludeFields.includes(key)) {
@@ -177,30 +177,8 @@ export class CouchDataOperation<T> extends RepoModel<T> implements RepoModel<T> 
     return dataMust;
   }
 
-  private _mocody_withConditionPassed({
-    item,
-    withCondition,
-  }: {
-    item: any;
-    withCondition?: IMocodyFieldCondition<T> | undefined | null;
-  }) {
-    if (item && typeof item === "object" && withCondition?.length) {
-      const isPassed = withCondition.every(({ field, equals }) => {
-        return item[field] !== undefined && item[field] === equals;
-      });
-      return isPassed;
-    }
-    return true;
-  }
-
-  private _mocody_checkValidateMustBeAnObjectDataType(data: unknown) {
-    if (!data || typeof data !== "object") {
-      throw this._mocody_createGenericError(`Data MUST be valid object`);
-    }
-  }
-
   private _mocody_checkValidateStrictRequiredFields(onDataObj: any) {
-    this._mocody_checkValidateMustBeAnObjectDataType(onDataObj);
+    MocodyUtil.mocody_checkValidateMustBeAnObjectDataType(onDataObj);
 
     const { strictRequiredFields } = this._mocody_getLocalVariables();
 
@@ -335,7 +313,7 @@ export class CouchDataOperation<T> extends RepoModel<T> implements RepoModel<T> 
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
       return null;
     }
-    const passed = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
+    const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb, withCondition });
     if (!passed) {
       return null;
     }
@@ -360,7 +338,7 @@ export class CouchDataOperation<T> extends RepoModel<T> implements RepoModel<T> 
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue && dataInDb._rev)) {
       throw this._mocody_createGenericError("Record does not exists");
     }
-    const passed = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
+    const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb, withCondition });
     if (!passed) {
       throw this._mocody_createGenericError("Update conditions NOT passed");
     }
@@ -460,7 +438,7 @@ export class CouchDataOperation<T> extends RepoModel<T> implements RepoModel<T> 
     if (withCondition?.length) {
       data?.rows?.forEach((item) => {
         if (item?.doc?.featureEntity === this._mocody_featureEntityValue) {
-          const passed = this._mocody_withConditionPassed({ item: item.doc, withCondition });
+          const passed = MocodyUtil.mocody_withConditionPassed({ item: item.doc, withCondition });
           if (passed) {
             const k = this._mocody_stripNonRequiredOutputData({
               dataObj: item.doc,
@@ -734,7 +712,7 @@ export class CouchDataOperation<T> extends RepoModel<T> implements RepoModel<T> 
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
       throw this._mocody_createGenericError("Record does not exists");
     }
-    const passed = this._mocody_withConditionPassed({ item: dataInDb, withCondition });
+    const passed = MocodyUtil.mocody_withConditionPassed({ item: dataInDb, withCondition });
     if (!passed) {
       throw this._mocody_createGenericError("Record with conditions does not exists for deletion");
     }

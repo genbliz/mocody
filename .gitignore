@@ -21,6 +21,8 @@ lib-cov
 # Coverage directory used by tools like istanbul
 coverage
 *.lcov
+*.sqlite
+*.db
 
 # nyc test coverage
 .nyc_output
@@ -110,3 +112,4 @@ dist-dev
 dumps/
 dump/
 pkg/
+copy-dist.mjs

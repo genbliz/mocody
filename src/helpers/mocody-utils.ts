@@ -1,7 +1,7 @@
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
+import type { IMocodyFieldAliases, IMocodyFieldCondition } from "../type";
 import { MocodyErrorUtilsService } from "./errors";
 import { UtilService } from "./util-service";
-import type { IMocodyFieldAliases } from "../type";
 
 class MocodyUtilBase {
   marshallFromJson(jsonData: Record<string, any>) {
@@ -102,6 +102,31 @@ class MocodyUtilBase {
           );
         }
       });
+    }
+  }
+
+  mocody_withConditionPassed<T>({
+    item,
+    withCondition,
+  }: {
+    item: any;
+    withCondition?: IMocodyFieldCondition<T> | undefined | null;
+  }) {
+    if (item && typeof item === "object" && Object.keys(item).length && withCondition?.length && Array.isArray(withCondition)) {
+      const isPassed = withCondition.every(({ field, equals }) => {
+        if (item[field] === undefined) return false;
+        if (item[field] === null) return false;
+        if (item[field] === "") return false;
+        return item[field] === equals;
+      });
+      return isPassed;
+    }
+    return true;
+  }
+
+  mocody_checkValidateMustBeAnObjectDataType(data: unknown) {
+    if (!(data && typeof data === "object")) {
+      throw MocodyErrorUtilsService.mocody_helper_createFriendlyError(`Data MUST be valid object`);
     }
   }
 }

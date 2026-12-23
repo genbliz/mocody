@@ -1,9 +1,8 @@
 // import { UtilService } from "../helpers/util-service";
-import type { GetItemCommandInput } from "@aws-sdk/client-dynamodb";
-import type { IMocodyPagingResult } from "../type";
-import { LoggingService } from "../helpers/logging-service";
-import type { MocodyInitializerDynamo } from "./dynamo-initializer";
 import type { ExecuteStatementCommandInput } from "@aws-sdk/lib-dynamodb";
+import { LoggingService } from "../helpers/logging-service";
+import type { IMocodyPagingResult } from "../type";
+import type { MocodyInitializerDynamo } from "./dynamo-initializer";
 
 interface IParamInput {
   subStatement: string[];
@@ -11,7 +10,7 @@ interface IParamInput {
 }
 
 interface IDynamoQueryPartiqlProcessorParams {
-  dynamoDb: () => MocodyInitializerDynamo;
+  dynamoDb: () => MocodyInitializerDynamo<any>;
   evaluationLimit?: number;
   params: IParamInput;
   resultLimit?: number | undefined | null;
@@ -27,7 +26,7 @@ interface IDynamoQueryPartiqlProcessorParams {
   default_partitionAndSortKey: [string, string];
 }
 
-export class DynamoQueryPartiqlProcessor {
+class DynamoQueryPartiqlProcessorBase {
   //
   async mocody__helperDynamoQueryProcessor<T>({
     evaluationLimit,
@@ -160,7 +159,7 @@ export class DynamoQueryPartiqlProcessor {
 
     while (hasNext) {
       try {
-        const { Items, LastEvaluatedKey, NextToken } = await dynamo.executeStatement(params01);
+        const { Items, LastEvaluatedKey, NextToken } = await dynamo.dynamo_executeStatement(params01);
 
         params01.NextToken = undefined;
 
@@ -252,77 +251,6 @@ export class DynamoQueryPartiqlProcessor {
     return { ...outResult };
   }
 
-  //@ts-ignore
-  private async __createCustomLastEvaluationKey({
-    lastKeyRawObject,
-    current_partitionAndSortKey,
-    default_partitionAndSortKey,
-    dynamo,
-    tableFullName,
-    featureEntityValue,
-  }: {
-    lastKeyRawObject: Record<string, any>;
-    current_partitionAndSortKey: [string, string];
-    default_partitionAndSortKey: [string, string];
-    dynamo: MocodyInitializerDynamo;
-    tableFullName: string;
-    featureEntityValue: string;
-  }) {
-    if (!(lastKeyRawObject && typeof lastKeyRawObject === "object")) {
-      return null;
-    }
-
-    const [partitionKeyFieldName, sortKeyFieldName] = default_partitionAndSortKey;
-    const [current_PartitionKeyFieldName, current_SortKeyFieldName] = current_partitionAndSortKey;
-
-    const fields01 = [
-      //
-      partitionKeyFieldName,
-      sortKeyFieldName,
-      current_PartitionKeyFieldName,
-      current_SortKeyFieldName,
-    ];
-
-    const fields = Array.from(new Set(fields01));
-
-    const obj: Record<string, any> = {};
-    fields.forEach((key) => {
-      if (typeof lastKeyRawObject[key] !== "undefined") {
-        obj[key] = lastKeyRawObject[key];
-      }
-    });
-
-    if (Object.keys(obj).length === fields.length) {
-      return obj;
-    }
-
-    const dataId: string | undefined = lastKeyRawObject?.[partitionKeyFieldName];
-
-    if (!dataId) {
-      return null;
-    }
-
-    const params01: GetItemCommandInput = {
-      TableName: tableFullName,
-      Key: {
-        [partitionKeyFieldName]: { S: dataId },
-        [sortKeyFieldName]: { S: featureEntityValue },
-      },
-    };
-    const result = await dynamo.getItem(params01);
-
-    const obj01: Record<string, any> = {};
-    if (result.Item && result.Item[partitionKeyFieldName]) {
-      const itemObject = { ...result.Item };
-      fields.forEach((key) => {
-        if (typeof itemObject[key] !== "undefined") {
-          obj01[key] = itemObject[key];
-        }
-      });
-    }
-    return Object.keys(obj01).length === fields.length ? obj01 : null;
-  }
-
   // private __encodeLastKey(lastEvaluatedKey: Record<string, any>) {
   //   return UtilService.encodeBase64(JSON.stringify(lastEvaluatedKey));
   // }
@@ -357,3 +285,5 @@ export class DynamoQueryPartiqlProcessor {
   //   }
   // }
 }
+
+export const DynamoQueryPartiqlProcessor = new DynamoQueryPartiqlProcessorBase();

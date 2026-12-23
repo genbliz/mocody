@@ -1,0 +1,12 @@
+https://www.sqlite.org/json1.html
+
+CREATE TABLE IF NOT EXISTS doc (
+  id TEXT PRIMARY KEY
+  featureEntity TEXT NOT NULL
+  dangerouslyExpireAt TEXT
+  dangerouslyExpireAtTTL TEXT
+  item TEXT NOT NULL CHECK (json_valid(item))
+)
+
+
+http://127.0.0.1:8701/local-file-server-path-v1/upload.hospiman.com/hospiman-tenants-staging/tenant-20170301-204602655-9ce4db3f-c50a-4d5c-b800-04ba2544947c/patientDoc/20261222-062104-2891ca71-f123-4639-8ac9-a49f5e1ce8f7.pdf

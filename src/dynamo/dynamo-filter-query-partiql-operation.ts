@@ -1,7 +1,7 @@
-import { QueryValidatorCheck } from "../helpers/query-validator";
-import { LoggingService } from "../helpers/logging-service";
-import type { IMocodyKeyConditionParams, IMocodyQueryConditionParams, IMocodyQueryDefinition, IQueryNestedArray } from "../type";
 import { MocodyErrorUtilsService } from "../helpers/errors";
+import { LoggingService } from "../helpers/logging-service";
+import { QueryValidatorCheck } from "../helpers/query-validator";
+import type { IMocodyKeyConditionParams, IMocodyQueryConditionParams, IMocodyQueryDefinition, IQueryNestedArray } from "../type";
 
 // https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.OperatorsAndFunctions.html
 // https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/example_dynamodb_ExecuteStatement_section.html
@@ -59,7 +59,7 @@ function hasQueryConditionValue(key: string) {
   return false;
 }
 
-export class DynamoFilterQueryPartiQlOperation {
+class DynamoFilterQueryPartiQlOperationBase {
   private operation__filterFieldExist({ fieldName }: { fieldName: string }) {
     return {
       subStatement: `NOT (${fieldName} is MISSING)`,
@@ -270,15 +270,13 @@ export class DynamoFilterQueryPartiQlOperation {
     fieldName: string;
     attrParams: IQueryNestedArray;
   }): IQueryConditions[] {
-    if (
-      !(
-        typeof attrParams?.query === "object" &&
-        typeof attrParams?.index === "number" &&
-        attrParams?.index >= 0 &&
-        attrParams?.path?.length &&
-        Array.isArray(attrParams.path)
-      )
-    ) {
+    if (!(
+      typeof attrParams?.query === "object" &&
+      typeof attrParams?.index === "number" &&
+      attrParams?.index >= 0 &&
+      attrParams?.path?.length &&
+      Array.isArray(attrParams.path)
+    )) {
       throw MocodyErrorUtilsService.mocody_helper_createFriendlyError(`Invalid attrParams @ filterNestedMatch`);
     }
 
@@ -689,3 +687,5 @@ export class DynamoFilterQueryPartiQlOperation {
     };
   }
 }
+
+export const DynamoFilterQueryPartiQlOperation = new DynamoFilterQueryPartiQlOperationBase();
