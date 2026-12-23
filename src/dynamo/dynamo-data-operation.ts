@@ -205,22 +205,16 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
   }
 
   async mocody_createOne({ data }: { data: T }): Promise<T> {
-    const { tableFullName, partitionKeyFieldName } = this._mocody_getLocalVariables();
-    try {
-      const { validatedDataWithTTL, validatedData } = await this._mocody_validateReady({ data });
+    const { tableFullName } = this._mocody_getLocalVariables();
 
-      await this._mocody_dynamoInit().dynamo_Create({
-        inputData: validatedDataWithTTL,
-        tableFullName,
-      });
+    const { validatedDataWithTTL, validatedData } = await this._mocody_validateReady({ data });
 
-      return validatedData;
-    } catch (error: any) {
-      if (error?.name === "ConditionalCheckFailedException") {
-        throw MocodyErrorUtilsService.mocody_helper_createFriendlyError(`Field, ${partitionKeyFieldName} already exists`);
-      }
-      throw error;
-    }
+    await this._mocody_dynamoInit().dynamo_Create({
+      inputData: validatedDataWithTTL,
+      tableFullName,
+    });
+
+    return validatedData;
   }
 
   async mocody_validateFormatData({ data }: { data: T }): Promise<string> {
@@ -346,7 +340,7 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
 
     const validatedData01 = this._mocody_formatTTL(validatedData);
 
-    await this._mocody_dynamoInit().dynamo_Create({
+    await this._mocody_dynamoInit().dynamo_Update({
       inputData: validatedData01,
       tableFullName,
     });

@@ -19,13 +19,15 @@ import {
 
 const concurrency = throat(1);
 
+type ITableName = "documents" | "documents_sync_changes" | (string & {});
+
 interface IOptionsBase {
   localSqliteDbConfig: {
     fileName: string;
     folderFullPath: string;
     isEnabled: boolean;
     /** Default is `documents` */
-    dbTableName?: "documents" | "documents_sync_changes" | (string & {});
+    dbTableName?: ITableName;
     canRunPeriodicExpireRecordsCleanup: boolean;
   };
   indexes?: { indexName: string; fields: string[] }[];
@@ -81,7 +83,7 @@ type IOptions<T = any> = IOptionCore<T> | IOptionSync;
 export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   private _sqlInstance: SqliteOrm<T> | undefined;
   private readonly baseConfig: IOptions<T>;
-  private dbTableName: string = "documents";
+  private dbTableName: ITableName = "documents";
   private isFetchAndSyncDataChangesRunning = false;
 
   private cleanupTimer: NodeJS.Timeout | undefined;

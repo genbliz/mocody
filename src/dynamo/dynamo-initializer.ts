@@ -31,6 +31,7 @@ import { DynamoFilterQueryOperation } from "./dynamo-filter-query-operation";
 const concurrency = throat(1);
 
 type IOptions<T = any> = {
+  isEnabled: boolean;
   dynamoClientConfig: DynamoDBClientConfig;
   actionCallbackHooks?: {
     isEnabled: boolean;
@@ -56,6 +57,10 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
   }
 
   private async getInstanceBase() {
+    if (!this.baseConfig?.isEnabled) {
+      this.client = null;
+      throw MocodyErrorUtilsService.mocody_helper_createFriendlyError(`Dynamo Client not enabled`);
+    }
     if (!this.client) {
       this.client = new DynamoDBClient(this.baseConfig.dynamoClientConfig);
     }
@@ -101,27 +106,37 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
   }
 
   private async dynamo_CreateBase<Tk extends T>({ inputData, tableFullName }: { inputData: Tk; tableFullName: string }) {
-    const query01: IMocodyQueryDefinition<IMocodyCoreEntityModel> = {
-      [DynamoCoreColumnStatic.id]: { $exists: false },
-    };
+    try {
+      const query01: IMocodyQueryDefinition<IMocodyCoreEntityModel> = {
+        [DynamoCoreColumnStatic.id]: { $exists: false },
+      };
 
-    const {
-      //
-      expressionAttributeNames,
-      expressionAttributeValues,
-      filterExpression,
-    } = DynamoFilterQueryOperation.processQueryFilter({ queryDefs: query01, projectionFields: undefined });
+      const {
+        //
+        expressionAttributeNames,
+        expressionAttributeValues,
+        filterExpression,
+      } = DynamoFilterQueryOperation.processQueryFilter({ queryDefs: query01, projectionFields: undefined });
 
-    const params: PutItemCommandInput = {
-      TableName: tableFullName,
-      Item: MocodyUtil.marshallFromJson(inputData),
-      ConditionExpression: filterExpression,
-      ExpressionAttributeNames: expressionAttributeNames,
-      ExpressionAttributeValues: expressionAttributeValues,
-    };
+      const params: PutItemCommandInput = {
+        TableName: tableFullName,
+        Item: MocodyUtil.marshallFromJson(inputData),
+        ConditionExpression: filterExpression,
+        ExpressionAttributeNames: expressionAttributeNames,
+        ExpressionAttributeValues: expressionAttributeValues,
+      };
 
-    await this.dynamo_putItem(params);
-    return inputData;
+      const createResult = await this.dynamo_putItem(params);
+
+      LoggingService.logAsString({ dynamo_createResult: createResult });
+
+      return inputData;
+    } catch (error: any) {
+      if (error?.name === "ConditionalCheckFailedException") {
+        throw MocodyErrorUtilsService.mocody_helper_createFriendlyError(`Field, id already exists`);
+      }
+      throw error;
+    }
   }
 
   async dynamo_Create(params: Parameters<typeof this.dynamo_CreateBase>[number]) {
@@ -153,38 +168,48 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     tableFullName: string;
     withEqualityCondition?: IMocodyFieldCondition<Tk> | undefined | null;
   }) {
-    const query01: IMocodyQueryDefinition<IMocodyCoreEntityModel> = {
-      [DynamoCoreColumnStatic.id]: { $exists: true },
-    };
+    try {
+      const query01: IMocodyQueryDefinition<IMocodyCoreEntityModel> = {
+        [DynamoCoreColumnStatic.id]: { $exists: true },
+      };
 
-    const queryMore: any = { ...query01 };
+      const queryMore: any = { ...query01 };
 
-    if (withEqualityCondition?.length) {
-      for (const query of withEqualityCondition) {
-        queryMore[query.field] = { $eq: query.equals };
+      if (withEqualityCondition?.length) {
+        for (const query of withEqualityCondition) {
+          queryMore[query.field] = { $eq: query.equals };
+        }
       }
+
+      const {
+        //
+        expressionAttributeNames,
+        expressionAttributeValues,
+        filterExpression,
+      } = DynamoFilterQueryOperation.processQueryFilter({
+        queryDefs: queryMore,
+        projectionFields: undefined,
+      });
+
+      const params: PutItemCommandInput = {
+        TableName: tableFullName,
+        Item: MocodyUtil.marshallFromJson(inputData),
+        ConditionExpression: filterExpression,
+        ExpressionAttributeNames: expressionAttributeNames,
+        ExpressionAttributeValues: expressionAttributeValues,
+      };
+
+      const updateResult = await this.dynamo_putItem(params);
+
+      LoggingService.logAsString({ dynamo_updateResult: updateResult });
+
+      return inputData;
+    } catch (error: any) {
+      if (error?.name === "ConditionalCheckFailedException") {
+        throw MocodyErrorUtilsService.mocody_helper_createFriendlyError("A record with referenced identifier does not exists");
+      }
+      throw error;
     }
-
-    const {
-      //
-      expressionAttributeNames,
-      expressionAttributeValues,
-      filterExpression,
-    } = DynamoFilterQueryOperation.processQueryFilter({
-      queryDefs: queryMore,
-      projectionFields: undefined,
-    });
-
-    const params: PutItemCommandInput = {
-      TableName: tableFullName,
-      Item: MocodyUtil.marshallFromJson(inputData),
-      ConditionExpression: filterExpression,
-      ExpressionAttributeNames: expressionAttributeNames,
-      ExpressionAttributeValues: expressionAttributeValues,
-    };
-
-    await this.dynamo_putItem(params);
-    return inputData;
   }
 
   async dynamo_Update(params: Parameters<typeof this.dynamo_UpdateBase>[number]) {
