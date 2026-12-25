@@ -356,8 +356,8 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
         _compositeId: result[SqliteOrmCoreColumnStatic._compositeId],
         id: result[SqliteOrmCoreColumnStatic.id],
         featureEntity: result[SqliteOrmCoreColumnStatic.featureEntity],
-        dangerouslyExpireAt: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAt],
-        dangerouslyExpireAtTTL: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAtTTL],
+        dangerouslyExpireAt: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAt] || undefined,
+        dangerouslyExpireAtTTL: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAtTTL] || undefined,
         [SqliteOrmCoreColumnStatic.tbl_additional_items_content]: undefined,
       } as Tl;
     }
@@ -368,8 +368,8 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
         _compositeId: result[SqliteOrmCoreColumnStatic._compositeId],
         id: result[SqliteOrmCoreColumnStatic.id],
         featureEntity: result[SqliteOrmCoreColumnStatic.featureEntity],
-        dangerouslyExpireAt: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAt],
-        dangerouslyExpireAtTTL: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAtTTL],
+        dangerouslyExpireAt: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAt] || undefined,
+        dangerouslyExpireAtTTL: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAtTTL] || undefined,
         [SqliteOrmCoreColumnStatic.tbl_additional_items_content]: undefined,
       } as Tl;
     }
@@ -389,8 +389,8 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       _compositeId: result[SqliteOrmCoreColumnStatic._compositeId],
       id: result[SqliteOrmCoreColumnStatic.id],
       featureEntity: result[SqliteOrmCoreColumnStatic.featureEntity],
-      dangerouslyExpireAt: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAt],
-      dangerouslyExpireAtTTL: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAtTTL],
+      dangerouslyExpireAt: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAt] || undefined,
+      dangerouslyExpireAtTTL: result[SqliteOrmCoreColumnStatic.dangerouslyExpireAtTTL] || undefined,
       [SqliteOrmCoreColumnStatic.tbl_additional_items_content]: undefined,
     } as Tl;
   }
