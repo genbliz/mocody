@@ -525,8 +525,8 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
   private async sqliteorm_fetchAndSyncDataChanges() {
     try {
-      if (this.baseConfig.purpose !== SqliteOrmPurposeEnum.SYNC_PUSH) return;
       if (this.isFetchAndSyncDataChangesRunning) return;
+      if (this.baseConfig.purpose !== SqliteOrmPurposeEnum.SYNC_PUSH) return;
 
       const livePushConfig = this.baseConfig.livePushConfig;
       LoggingService.logAsString({ "@fetchAndSyncDataChanges": true, livePushConfig });
