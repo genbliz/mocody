@@ -14,8 +14,6 @@ import {
   type ICloudDataPushResponse,
   type ISqliteOrmMangoQuery,
   type ISqliteOrmTransaction,
-  type PeriodicSyncController,
-  type PeriodicSyncOptions,
 } from "./sqliteorm-types";
 
 const concurrency = throat(1);
@@ -39,6 +37,7 @@ interface IOptionsBase {
     canRunPeriodicExpireRecordsCleanup: boolean;
   };
   indexes?: { indexName: string; fields: string[] }[];
+  excludeFeatureEntityFromSync?: string[];
 }
 
 interface IOptionSync extends IOptionsBase {
@@ -389,76 +388,6 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     }
   }
 
-  async sqliteorm_startPeriodicSync<T extends {} = {}>({
-    pushToRemoteUrl,
-    proxyAuthToken,
-    syncCallback,
-    options = {},
-  }: {
-    pushToRemoteUrl: string;
-    proxyAuthToken: string;
-    syncCallback: (token: string, url: string) => Promise<string>;
-    options?: PeriodicSyncOptions<T>;
-  }): Promise<PeriodicSyncController> {
-    const {
-      normalInterval = 300_000,
-      maxBackoff = 600_000,
-      back_off_function = (delay: number): number => {
-        if (delay === 0) {
-          return Math.round(Math.random() * 2000);
-        }
-        return delay * 2;
-      },
-      onSuccess,
-      onError,
-    } = options;
-
-    let currentBackoff = 0;
-    let timerId: ReturnType<typeof setTimeout> | null = null;
-    let activeSync: Response | null = null;
-    let isStopped = false;
-
-    async function runSync(): Promise<void> {
-      if (isStopped) return;
-
-      try {
-        const result = await syncCallback(proxyAuthToken, pushToRemoteUrl);
-
-        currentBackoff = 0;
-        onSuccess?.(result);
-        scheduleNext(normalInterval);
-      } catch (err: unknown) {
-        if (isStopped) return;
-
-        currentBackoff = Math.min(back_off_function(currentBackoff), maxBackoff);
-        onError?.(err, currentBackoff);
-        scheduleNext(currentBackoff);
-      } finally {
-        activeSync = null;
-      }
-    }
-
-    function scheduleNext(delay: number): void {
-      if (isStopped) return;
-      timerId = setTimeout(runSync, delay);
-    }
-
-    await runSync();
-
-    return {
-      stop(): void {
-        isStopped = true;
-        if (timerId !== null) {
-          clearTimeout(timerId);
-          timerId = null;
-        }
-        if (activeSync) {
-          // activeSync();
-        }
-      },
-    };
-  }
-
   private createSyncDataId() {
     const randId = randomBytes(10).toHex();
     const nowDate = new Date().toISOString().slice(0, 19).replaceAll(":", "-");
@@ -466,6 +395,14 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   async sqliteorm_createForSync({ data, operation }: { data: T; operation: string }) {
+    if (this.baseConfig.purpose !== SqliteOrmPurposeEnum.SYNC_PUSH) return;
+    if (!data?.id) return;
+    if (!data?.featureEntity) return;
+
+    if (this.baseConfig.excludeFeatureEntityFromSync?.length) {
+      if (this.baseConfig.excludeFeatureEntityFromSync.includes(data.featureEntity)) return;
+    }
+
     const isValidOp = Object.values(SqliteOrmSyncOperationEnum)
       .map((f) => f.trim())
       .includes(operation);
@@ -484,6 +421,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_item_data]: data,
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_created_at]: new Date().toISOString(),
     };
+
     const result = await this.sqliteorm_create_BASE({
       validatedData: data01,
     });
