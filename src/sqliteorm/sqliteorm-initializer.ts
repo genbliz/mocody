@@ -540,28 +540,29 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
         filterSelector01,
       });
 
-      const toSyncesultLists = await this.sqliteorm_find<T>({
+      const readyToSyncLists = await this.sqliteorm_find<T>({
         queryOption: {
+          limit,
           selector: filterSelector01 as any,
           sort: filterSort && Object.keys(filterSort).length ? [filterSort] : undefined,
-          limit,
         },
       });
 
       LoggingService.logAsString({
-        toSyncesultLists__COUNT: toSyncesultLists.length,
-        "toSyncesultLists[0]": toSyncesultLists[0],
+        readyToSyncLists__COUNT: readyToSyncLists.length,
+        "readyToSyncLists[0]": readyToSyncLists[0],
       });
 
       const bodyData01 = new Map<string, T>();
       const dataToPush: ICloudDataPushRequest = { changes: [] };
 
-      toSyncesultLists.forEach((data) => {
+      readyToSyncLists.forEach((data) => {
         const item: T = data[SqliteOrmAdditionalSyncColumnStatic.tbl__sync_item_data];
         const operation = data[SqliteOrmAdditionalSyncColumnStatic.tbl__sync_operation];
 
         if (item?.id) {
           const requestId = UtilService.getUUID();
+          delete item[SqliteOrmCoreColumnStatic._compositeId];
           dataToPush.changes.push({
             item,
             operation,
@@ -571,35 +572,48 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
         }
       });
 
-      const resultsRemote = await this.sqliteorm_pushChangesToRemote({
+      const syncResultFromRemote = await this.sqliteorm_pushChangesToRemote({
         token,
         url: pushUrl,
         bodyData: dataToPush,
       });
 
       LoggingService.logAsString({
-        resultsRemote__COUNT: resultsRemote.length,
-        "resultsRemote[0]": resultsRemote[0],
+        syncResultFromRemote__COUNT: syncResultFromRemote.length,
+        "syncResultFromRemote[0]": syncResultFromRemote[0],
       });
 
-      if (resultsRemote?.length) {
-        for (const result of resultsRemote) {
+      if (syncResultFromRemote?.length) {
+        for (const result of syncResultFromRemote) {
           try {
             if (result?.requestId) {
               const dataSyncOriginal = bodyData01.get(result.requestId);
               if (dataSyncOriginal) {
-                const syncStatus = result.accepted ? SqliteOrmSyncStatusEnum.ACCEPTED : SqliteOrmSyncStatusEnum.REJECTED;
+                LoggingService.logAsString({ accepted_Status: result.accepted });
 
-                LoggingService.logAsString({ syncStatus });
+                if (result.accepted) {
+                  await this.sqliteorm_update({
+                    dataId: dataSyncOriginal.id,
+                    featureEntity: dataSyncOriginal.featureEntity,
+                    validatedData: {
+                      ...dataSyncOriginal,
+                      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status]: SqliteOrmSyncStatusEnum.ACCEPTED,
+                      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_done_at]: new Date().toISOString(),
+                    },
+                  });
+                } else {
+                  const failCount = (dataSyncOriginal[SqliteOrmAdditionalSyncColumnStatic.tbl__sync_fail_count] || 0) + 1;
 
-                await this.sqliteorm_update({
-                  dataId: dataSyncOriginal.id,
-                  featureEntity: dataSyncOriginal.featureEntity,
-                  validatedData: {
-                    ...dataSyncOriginal,
-                    [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status]: syncStatus,
-                  },
-                });
+                  await this.sqliteorm_update({
+                    dataId: dataSyncOriginal.id,
+                    featureEntity: dataSyncOriginal.featureEntity,
+                    validatedData: {
+                      ...dataSyncOriginal,
+                      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status]: SqliteOrmSyncStatusEnum.REJECTED,
+                      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_fail_count]: failCount,
+                    },
+                  });
+                }
               }
             }
           } catch (error) {

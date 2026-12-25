@@ -13,6 +13,8 @@ export const SqliteOrmAdditionalSyncColumnStatic = {
   tbl__sync_operation: "tbl__sync_operation",
   tbl__sync_created_at: "tbl__sync_created_at",
   tbl__sync_item_data: "tbl__sync_item_data",
+  tbl__sync_done_at: "tbl__sync_done_at",
+  tbl__sync_fail_count: "tbl__sync_fail_count",
 } as const;
 
 export const SqliteOrmInternalIndex = {
