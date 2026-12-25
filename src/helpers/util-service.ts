@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
 import { customAlphabet } from "nanoid";
+import { randomUUID } from "node:crypto";
 
 class UtilServiceBase {
   convertHexadecimalToNumber(hexString: string) {
@@ -265,6 +265,14 @@ class UtilServiceBase {
     });
     return chosenDataObject;
   }
+
+  getUUID() {
+    return randomUUID();
+  }
+
+  // getUUIDv7() {
+  //   return randomUUIDv7();
+  // }
 }
 
 export const UtilService = new UtilServiceBase();
