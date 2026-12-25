@@ -459,9 +459,9 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return [nowDate, randId].join("-");
   }
 
-  async sqliteorm_createForSync({ data, operation }: { data: any; operation: string }) {
+  async sqliteorm_createForSync({ data, operation }: { data: T; operation: string }) {
     const isValidOp = Object.values(SqliteOrmSyncOperationEnum)
-      .map((f) => `${f}`.trim())
+      .map((f) => f.trim())
       .includes(operation);
 
     if (!isValidOp) {
@@ -506,8 +506,15 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       method: "POST",
       body: JSON.stringify(bodyData),
     });
-    const result = (await activeSync.json()) as ICloudDataPushResponse[];
-    return result;
+
+    if (activeSync.ok) {
+      const result01: ICloudDataPushResponse[] = await activeSync.json();
+      return result01;
+    }
+    const message = (await activeSync.json())?.message;
+    const errorText01 = await activeSync.text();
+    LoggingService.error(errorText01);
+    throw new MocodyGenericError(message || `Could not sync`);
   }
 
   private async fetchAndSyncDataChanges() {
