@@ -26,6 +26,7 @@ const SqliteOrmPurposeEnum = {
   SYNC_PUSH: "SYNC_PUSH",
   SAVE_PULL: "SAVE_PULL",
 } as const;
+
 type SqliteOrmPurposeEnum = (typeof SqliteOrmPurposeEnum)[keyof typeof SqliteOrmPurposeEnum];
 
 interface IOptionsBase {
@@ -522,7 +523,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     throw new MocodyGenericError(message || `Could not sync`);
   }
 
-  private async fetchAndSyncDataChanges() {
+  private async sqliteorm_fetchAndSyncDataChanges() {
     try {
       if (this.baseConfig.purpose !== SqliteOrmPurposeEnum.SYNC_PUSH) return;
       if (this.isFetchAndSyncDataChangesRunning) return;
@@ -667,7 +668,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
     this.syncTimer = setInterval(() => {
       LoggingService.log("SqliteOrm: Running sqliteorm_scheduleDataSyncToRemote");
-      this.fetchAndSyncDataChanges().catch(() => {});
+      this.sqliteorm_fetchAndSyncDataChanges().catch(() => {});
     }, syncIntervalMs);
 
     this.syncTimer.unref();
