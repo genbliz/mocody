@@ -376,7 +376,9 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const additionalValues: Record<string, any> = {};
 
-    fields.forEach((field) => {
+    const fields01 = Array.from(new Set(fields));
+
+    fields01.forEach((field) => {
       const val01 = values01[field];
 
       if (val01 !== undefined) {
@@ -552,10 +554,10 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
   private prepareProjection({ fields, itemsPath }: { fields?: string[]; itemsPath: string }) {
     const projs: string[] = [];
-    const outFields: string[] = [];
+    const outFields = new Set<string>();
 
     fields?.forEach((fieldName) => {
-      outFields.push(fieldName);
+      outFields.add(fieldName);
       if (this.queriableCoreFields.includes(fieldName)) {
         projs.push(fieldName);
       } else {
@@ -565,13 +567,13 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     if (projs?.length) {
       return {
-        sql_fields: [...projs, itemsPath].join(", "),
-        out_fields: [...outFields],
+        sql_fields: Array.from(new Set([...projs, itemsPath])).join(", "),
+        out_fields: [...Array.from(outFields)],
       };
     }
 
     return {
-      sql_fields: [...this.coreFields, itemsPath].join(", "),
+      sql_fields: Array.from(new Set([...this.coreFields, itemsPath])).join(", "),
       out_fields: [],
     };
   }
