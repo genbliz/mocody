@@ -233,9 +233,9 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   }) {
     const db01 = await this.sqliteorm_getDbInstance();
     const result = await db01.update({
-      updateData: validatedData,
       dataId,
       featureEntity,
+      updateData: validatedData,
     });
 
     if (this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
@@ -252,9 +252,14 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return result;
   }
 
-  async sqliteorm_find<Tk = T>({ queryOption }: { queryOption: ISqliteOrmMangoQuery<Tk> }) {
+  private async sqliteorm_find__Base<Tk = T>({ queryOption }: { queryOption: ISqliteOrmMangoQuery<Tk> }) {
     const db01 = await this.sqliteorm_getDbInstance();
     const result = await db01.queryReady<Tk>(queryOption);
+    return result;
+  }
+
+  async sqliteorm_find<Tk = T>({ queryOption }: { queryOption: ISqliteOrmMangoQuery<Tk> }) {
+    const result = await this.sqliteorm_find__Base({ queryOption });
 
     if (this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
@@ -539,7 +544,11 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       const filterSelector01 = { ...filterSelector };
 
       filterSelector01[SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status] = {
-        $in: [SqliteOrmSyncStatusEnum.PENDING, SqliteOrmSyncStatusEnum.REJECTED],
+        $in: [
+          //
+          SqliteOrmSyncStatusEnum.PENDING,
+          SqliteOrmSyncStatusEnum.REJECTED,
+        ],
       };
 
       LoggingService.logAsString({
@@ -547,7 +556,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
         filterSelector01,
       });
 
-      const readyToSyncLists = await this.sqliteorm_find<T>({
+      const readyToSyncLists = await this.sqliteorm_find__Base<T>({
         queryOption: {
           limit,
           selector: filterSelector01 as any,
