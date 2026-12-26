@@ -121,13 +121,31 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
         projectionFields: undefined,
       });
 
+      LoggingService.log({
+        "@dynamo_CreateBase": true,
+        inputData,
+      });
+
+      LoggingService.log({
+        "@dynamo_CreateBase": true,
+        tableFullName,
+        expressionAttributeNames,
+        expressionAttributeValues,
+        filterExpression,
+      });
+
       const params: PutItemCommandInput = {
         TableName: tableFullName,
-        Item: MocodyUtil.marshallFromJson(inputData),
+        Item: MocodyUtil.marshallFromJsonIfValid(inputData),
         ConditionExpression: filterExpression,
         ExpressionAttributeNames: expressionAttributeNames,
         ExpressionAttributeValues: MocodyUtil.ensureMarshalled(expressionAttributeValues),
       };
+
+      LoggingService.log({
+        "@dynamo_CreateBase": true,
+        ExpressionAttributeValues__AFTER: params.ExpressionAttributeValues,
+      });
 
       const createResult = await this.dynamo_putItem(params);
 
@@ -210,7 +228,7 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
 
       const params: PutItemCommandInput = {
         TableName: tableFullName,
-        Item: MocodyUtil.marshallFromJson(inputData),
+        Item: MocodyUtil.marshallFromJsonIfValid(inputData),
         ConditionExpression: filterExpression,
         ExpressionAttributeNames: expressionAttributeNames,
         ExpressionAttributeValues: expVals,

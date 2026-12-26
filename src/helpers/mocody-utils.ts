@@ -17,7 +17,7 @@ class MocodyUtilBase {
   }
 
   marshallFromJsonIfValid(jsonData: Record<string, any> | undefined | null) {
-    if (!(jsonData && typeof jsonData === "object")) return undefined;
+    if (!(jsonData && typeof jsonData === "object" && Object.keys(jsonData).length)) return undefined;
     return this.marshallFromJson(jsonData);
   }
 
