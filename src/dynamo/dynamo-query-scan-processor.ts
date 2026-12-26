@@ -41,6 +41,7 @@ class DynamoQueryScanProcessorBase {
       });
       params.ExpressionAttributeValues = marshalled;
     }
+
     const results = await this.__helperDynamoQueryScanProcessor<T>({
       dynamoDb,
       evaluationLimit,

@@ -433,13 +433,15 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
           projectionFields: undefined,
         });
 
+        const expVals = MocodyUtil.ensureMarshalled(expressionAttributeValues);
+
         transactData.TransactItems?.push({
           Put: {
             TableName: item.tableName,
             Item: item.data,
             ConditionExpression: filterExpression,
             ExpressionAttributeNames: expressionAttributeNames,
-            ExpressionAttributeValues: expressionAttributeValues,
+            ExpressionAttributeValues: expVals,
           },
         });
       } else if (item.kind === "update") {
@@ -457,13 +459,15 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
           projectionFields: undefined,
         });
 
+        const expVals = MocodyUtil.ensureMarshalled(expressionAttributeValues);
+
         transactData.TransactItems?.push({
           Put: {
             TableName: item.tableName,
             Item: item.data,
             ConditionExpression: filterExpression,
             ExpressionAttributeNames: expressionAttributeNames,
-            ExpressionAttributeValues: expressionAttributeValues,
+            ExpressionAttributeValues: expVals,
           },
         });
       } else if (item.kind === "delete") {
@@ -481,13 +485,15 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
           projectionFields: undefined,
         });
 
+        const expVals = MocodyUtil.ensureMarshalled(expressionAttributeValues);
+
         transactData.TransactItems?.push({
           Delete: {
             TableName: item.tableName,
             Key: item.keyQuery,
             ConditionExpression: filterExpression,
             ExpressionAttributeNames: expressionAttributeNames,
-            ExpressionAttributeValues: expressionAttributeValues,
+            ExpressionAttributeValues: expVals,
           },
         });
       } else {

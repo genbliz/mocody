@@ -802,7 +802,7 @@ class DynamoFilterQueryOperationBase {
       projectionExpressionAttr: _projectionExpression,
       expressionAttributeNames: _expressionAttributeNamesFinal,
     };
-    LoggingService.logAsString({ queryExpressions });
+    LoggingService.log({ queryExpressions });
     return queryExpressions;
   }
 }

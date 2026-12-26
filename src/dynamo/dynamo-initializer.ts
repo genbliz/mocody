@@ -116,14 +116,17 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
         expressionAttributeNames,
         expressionAttributeValues,
         filterExpression,
-      } = DynamoFilterQueryOperation.processQueryFilter({ queryDefs: query01, projectionFields: undefined });
+      } = DynamoFilterQueryOperation.processQueryFilter({
+        queryDefs: query01,
+        projectionFields: undefined,
+      });
 
       const params: PutItemCommandInput = {
         TableName: tableFullName,
         Item: MocodyUtil.marshallFromJson(inputData),
         ConditionExpression: filterExpression,
         ExpressionAttributeNames: expressionAttributeNames,
-        ExpressionAttributeValues: expressionAttributeValues,
+        ExpressionAttributeValues: MocodyUtil.ensureMarshalled(expressionAttributeValues),
       };
 
       const createResult = await this.dynamo_putItem(params);
@@ -191,13 +194,32 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
         projectionFields: undefined,
       });
 
+      LoggingService.log({
+        "@dynamo_UpdateBase": true,
+        inputData,
+      });
+
+      LoggingService.log({
+        "@dynamo_UpdateBase": true,
+        expressionAttributeNames,
+        expressionAttributeValues,
+        filterExpression,
+      });
+
+      const expVals = MocodyUtil.ensureMarshalled(expressionAttributeValues);
+
       const params: PutItemCommandInput = {
         TableName: tableFullName,
         Item: MocodyUtil.marshallFromJson(inputData),
         ConditionExpression: filterExpression,
         ExpressionAttributeNames: expressionAttributeNames,
-        ExpressionAttributeValues: expressionAttributeValues,
+        ExpressionAttributeValues: expVals,
       };
+
+      LoggingService.log({
+        "@dynamo_UpdateBase": true,
+        ExpressionAttributeValues__AFTER: params.ExpressionAttributeValues,
+      });
 
       const updateResult = await this.dynamo_putItem(params);
 

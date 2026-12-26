@@ -1,10 +1,13 @@
+import type { AttributeValue } from "@aws-sdk/client-dynamodb";
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
 import type { IMocodyFieldAliases, IMocodyFieldCondition } from "../type";
 import { MocodyErrorUtilsService } from "./errors";
 import { UtilService } from "./util-service";
 
+const DYNAMO_TYPE_KEYS = new Set(["S", "N", "B", "BOOL", "NULL", "M", "L", "SS", "NS", "BS"]);
+
 class MocodyUtilBase {
-  marshallFromJson(jsonData: Record<string, any>) {
+  marshallFromJson(jsonData: Record<string, any>): Record<string, AttributeValue> {
     const marshalled = marshall(jsonData, {
       convertClassInstanceToMap: true,
       convertEmptyValues: true,
@@ -13,8 +16,76 @@ class MocodyUtilBase {
     return marshalled;
   }
 
+  marshallFromJsonIfValid(jsonData: Record<string, any> | undefined | null) {
+    if (!(jsonData && typeof jsonData === "object")) return undefined;
+    return this.marshallFromJson(jsonData);
+  }
+
   unmarshallToJson(dynamoData: Record<string, any>) {
     return unmarshall(dynamoData);
+  }
+
+  ensureMarshalled(data: Record<string, any> | undefined | null): Record<string, AttributeValue> | undefined {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      return undefined;
+    }
+
+    if (Object.keys(data).length === 0) {
+      return undefined;
+    }
+
+    if (this.isMarshalled(data)) {
+      return data;
+    }
+
+    return this.marshallFromJson(data);
+  }
+
+  isMarshalled(data: Record<string, any> | undefined | null): data is Record<string, AttributeValue> {
+    if (typeof data !== "object" || data === null || Array.isArray(data)) {
+      return false;
+    }
+
+    const values = Object.values(data);
+    if (values.length === 0) return false;
+
+    return values.every((val) => this.isAttributeValue(val));
+  }
+
+  private isAttributeValue(value: unknown): value is AttributeValue {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      return false;
+    }
+
+    const keys = Object.keys(value);
+    if (keys.length !== 1) return false;
+
+    const [typeKey] = keys;
+    if (!DYNAMO_TYPE_KEYS.has(typeKey)) return false;
+
+    const inner = (value as Record<string, unknown>)[typeKey];
+
+    switch (typeKey) {
+      case "S":
+      case "N":
+        return typeof inner === "string";
+      case "BOOL":
+      case "NULL":
+        return typeof inner === "boolean";
+      case "B":
+        return inner instanceof Uint8Array;
+      case "SS":
+      case "NS":
+        return Array.isArray(inner) && inner.every((item) => typeof item === "string");
+      case "BS":
+        return Array.isArray(inner) && inner.every((item) => item instanceof Uint8Array);
+      case "L":
+        return Array.isArray(inner) && inner.every((item) => MocodyUtil.isAttributeValue(item));
+      case "M":
+        return typeof inner === "object" && inner !== null && !Array.isArray(inner) && MocodyUtil.isMarshalled(inner);
+      default:
+        return false;
+    }
   }
 
   getProjectionFields<T = any>({
