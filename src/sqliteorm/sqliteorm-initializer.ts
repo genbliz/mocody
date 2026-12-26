@@ -40,6 +40,16 @@ interface IOptionsBase {
   excludeFeatureEntityFromSync?: string[];
 }
 
+type IFilterSelector =
+  | { $eq: string }
+  | { $gt: string }
+  | { $gte: string }
+  //
+  | { $lt: string | number }
+  | { $lte: string | number }
+  | { $in: string[] }
+  | { $between: [string, string] };
+
 interface IOptionSync extends IOptionsBase {
   purpose: typeof SqliteOrmPurposeEnum.SYNC_PUSH;
   actionCallbackHooks?: never;
@@ -62,11 +72,12 @@ interface IOptionSync extends IOptionsBase {
      * eg: 100 (default)
      */
     batchSize?: number;
+    failedSyncRetryCountMax?: number;
     /**
      * eg: filterSelector: { tenantId: { $eq: "ax1234" } }
      */
     filterSelector?: {
-      [field: string]: { $eq: string } | { $in: string[] } | { $between: [string, string] };
+      [field: string]: IFilterSelector;
     };
     filterSort?: { [field: string]: "asc" | "desc" };
     isSyncFilterSelectorRequired?: boolean;
@@ -488,6 +499,10 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
           SqliteOrmSyncStatusEnum.PENDING,
           SqliteOrmSyncStatusEnum.REJECTED,
         ],
+      };
+
+      filterSelector01[SqliteOrmAdditionalSyncColumnStatic.tbl__sync_fail_count] = {
+        $lte: Number(livePushConfig?.failedSyncRetryCountMax || 10) || 10,
       };
 
       LoggingService.logAsString({
