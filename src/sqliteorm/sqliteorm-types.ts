@@ -27,6 +27,8 @@ export const SqliteOrmSyncOperationEnum = {
   UPDATE: "UPDATE",
 } as const;
 
+export type SqliteOrmSyncOperationEnum = (typeof SqliteOrmSyncOperationEnum)[keyof typeof SqliteOrmSyncOperationEnum];
+
 export interface ICloudDataPushRequest {
   requestFrom?: "sqliteorm";
   changes: {

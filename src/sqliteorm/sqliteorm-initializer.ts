@@ -31,11 +31,21 @@ type IFilterSelector =
   | { $eq: string }
   | { $gt: string }
   | { $gte: string }
-  //
   | { $lt: string | number }
   | { $lte: string | number }
   | { $in: string[] }
   | { $between: [string, string] };
+
+type ICallBackParams<T> = {
+  data: T;
+  operation: SqliteOrmSyncOperationEnum;
+  tableName: string;
+};
+
+type ICallBackFindParams<T> = {
+  data: T;
+  tableName: string;
+};
 
 interface IOptionsBase {
   localSqliteDbConfig: {
@@ -49,11 +59,9 @@ interface IOptionsBase {
     canRunActionCallbackHook: boolean;
     purpose?: SqliteOrmPurposeEnum;
   }[];
-  indexes: { indexName: string; fields: string[] }[];
+  indexes?: { indexName: string; fields: string[] }[];
   excludeFeatureEntityFromSync?: string[];
 }
-
-type ICallBackParams<T> = { data: T; operation: string };
 
 interface IOptionCore<T> extends IOptionsBase {
   purpose: typeof SqliteOrmPurposeEnum.SAVE_PULL;
@@ -67,8 +75,8 @@ interface IOptionCore<T> extends IOptionsBase {
     recordCreated?: (params: ICallBackParams<T>) => Promise<void>;
     recordUpdated?: (params: ICallBackParams<T>) => Promise<void>;
     recordDeleted?: (params: ICallBackParams<T>) => Promise<void>;
-    recordFind?: ({ data }: { data: T[] }) => Promise<void>;
-    recordFindOne?: ({ data }: { data: T }) => Promise<void>;
+    recordFind?: (params: ICallBackFindParams<T[]>) => Promise<void>;
+    recordFindOne?: (params: ICallBackFindParams<T>) => Promise<void>;
   };
 }
 
@@ -195,7 +203,10 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (result && typeof this.baseConfig.actionCallbackHooks?.recordFindOne === "function") {
           try {
-            await this.baseConfig.actionCallbackHooks.recordFindOne({ data: result });
+            await this.baseConfig.actionCallbackHooks.recordFindOne({
+              data: result,
+              tableName,
+            });
           } catch (error) {
             LoggingService.error(error);
           }
@@ -251,6 +262,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
             await this.baseConfig.actionCallbackHooks.recordCreated({
               data: result,
               operation: SqliteOrmSyncOperationEnum.CREATE,
+              tableName,
             });
           } catch (error) {
             LoggingService.error(error);
@@ -289,6 +301,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
             await this.baseConfig.actionCallbackHooks.recordUpdated({
               data: result,
               operation: SqliteOrmSyncOperationEnum.UPDATE,
+              tableName,
             });
           } catch (error) {
             LoggingService.error(error);
@@ -319,7 +332,10 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (typeof this.baseConfig.actionCallbackHooks?.recordFind === "function") {
           try {
-            await this.baseConfig.actionCallbackHooks.recordFind({ data: result as any[] });
+            await this.baseConfig.actionCallbackHooks.recordFind({
+              data: result as any[],
+              tableName,
+            });
           } catch (error) {
             LoggingService.error(error);
           }
@@ -342,6 +358,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
             await this.baseConfig.actionCallbackHooks.recordDeleted({
               data: result,
               operation: SqliteOrmSyncOperationEnum.DELETE,
+              tableName,
             });
           } catch (error) {
             LoggingService.error(error);
