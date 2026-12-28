@@ -44,6 +44,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
   private readonly _mocody_schema: ISchema;
   private readonly _mocody_strictRequiredFields: string[];
   private readonly _mocody_featureEntityValue: string;
+  // private readonly _mocody_tableFullName: string;
   private readonly _mocody_secondaryIndexOptions: IMocodyIndexDefinition<T>[];
   //
   private readonly _mocody_fieldAliases: IMocodyFieldAliases<T> | undefined | null;

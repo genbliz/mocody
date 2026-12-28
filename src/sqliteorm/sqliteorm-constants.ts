@@ -34,4 +34,8 @@ export const SqliteOrmInternalIndex = {
     indexName: `${SqliteOrmAdditionalSyncColumnStatic.tbl__sync_created_at}_index`,
     fields: [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_created_at],
   },
+  [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_fail_count]: {
+    indexName: `${SqliteOrmAdditionalSyncColumnStatic.tbl__sync_fail_count}_index`,
+    fields: [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_fail_count],
+  },
 };

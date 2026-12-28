@@ -430,6 +430,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status]: SqliteOrmSyncStatusEnum.PENDING,
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_operation]: operation,
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_item_data]: data,
+      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_fail_count]: 0,
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_created_at]: new Date().toISOString(),
     };
 
