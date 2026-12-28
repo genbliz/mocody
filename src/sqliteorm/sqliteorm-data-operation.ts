@@ -44,7 +44,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
   private readonly _mocody_schema: ISchema;
   private readonly _mocody_strictRequiredFields: string[];
   private readonly _mocody_featureEntityValue: string;
-  // private readonly _mocody_tableFullName: string;
+  private readonly _mocody_tableFullName: string;
   private readonly _mocody_secondaryIndexOptions: IMocodyIndexDefinition<T>[];
   //
   private readonly _mocody_fieldAliases: IMocodyFieldAliases<T> | undefined | null;
@@ -62,7 +62,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
     super();
     this._mocody_sqliteOrm = sqliteOrmDbInitializer;
     this._mocody_dataKeyGenerator = dataKeyGenerator;
-    // this._mocody_tableFullName = baseTableName;
+    this._mocody_tableFullName = baseTableName;
     this._mocody_featureEntityValue = featureEntityValue;
     this._mocody_secondaryIndexOptions = secondaryIndexOptions;
     this._mocody_strictRequiredFields = strictRequiredFields as string[];
@@ -98,6 +98,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
       //
       secondaryIndexOptions: this._mocody_secondaryIndexOptions,
       strictRequiredFields: this._mocody_strictRequiredFields,
+      tableFullName: this._mocody_tableFullName,
     } as const;
   }
 
@@ -182,6 +183,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
 
     const result = await this._mocody_sqliteOrmInstance().sqliteorm_create({
       validatedData,
+      tableName: this._mocody_tableFullName,
     });
 
     return result;
@@ -244,6 +246,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
     const dataInDb = await this._mocody_sqliteOrmInstance().sqliteorm_getById({
       dataId,
       featureEntity: this._mocody_featureEntityValue,
+      tableName: this._mocody_tableFullName,
     });
 
     if (dataInDb) {
@@ -270,6 +273,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
     const dataInDb = await this._mocody_sqliteOrmInstance().sqliteorm_getById({
       dataId,
       featureEntity: this._mocody_featureEntityValue,
+      tableName: this._mocody_tableFullName,
     });
 
     if (!(dataInDb?.id === dataId)) {
@@ -302,6 +306,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
       validatedData,
       dataId: dataInDb.id,
       featureEntity: this._mocody_featureEntityValue,
+      tableName: this._mocody_tableFullName,
     });
 
     return result;
@@ -317,6 +322,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
       partitionKeyFieldName,
       sortKeyFieldName,
       featureEntityValue,
+      tableFullName,
     } = this._mocody_getLocalVariables();
 
     const prepareTransactData: IMocodyPreparedTransaction[] = [];
@@ -329,9 +335,10 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
 
         prepareTransactData.push({
           kind: transactInfoItem.kind,
-          tableName: featureEntityValue,
+          tableName: tableFullName,
           data: validatedData,
           partitionKeyFieldName,
+          featureEntity: featureEntityValue,
         });
       } else if (transactInfoItem.kind === "update") {
         const dataMust = this._mocody_getBaseObject({
@@ -351,8 +358,9 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
         prepareTransactData.push({
           partitionKeyFieldName,
           kind: transactInfoItem.kind,
-          tableName: featureEntityValue,
+          tableName: tableFullName,
           data: validatedData01,
+          featureEntity: featureEntityValue,
           keyQuery: {
             [partitionKeyFieldName]: transactInfoItem.dataId,
             [sortKeyFieldName]: featureEntityValue,
@@ -362,7 +370,8 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
         prepareTransactData.push({
           partitionKeyFieldName,
           kind: transactInfoItem.kind,
-          tableName: featureEntityValue,
+          tableName: tableFullName,
+          featureEntity: featureEntityValue,
           keyQuery: {
             [partitionKeyFieldName]: transactInfoItem.dataId,
             [sortKeyFieldName]: featureEntityValue,
@@ -381,20 +390,23 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
         transactData.push({
           kind: "create",
           data: item.data as any,
-          featureEntity: item.tableName,
+          featureEntity: item.featureEntity,
+          tableName: item.tableName,
         });
       } else if (item.kind === "update") {
         transactData.push({
           kind: "update",
           data: item.data as any,
           dataId: item.keyQuery[item.partitionKeyFieldName],
-          featureEntity: item.tableName,
+          featureEntity: item.featureEntity,
+          tableName: item.tableName,
         });
       } else if (item.kind === "delete") {
         transactData.push({
           kind: "delete",
           dataId: item.keyQuery[item.partitionKeyFieldName],
-          featureEntity: item.tableName,
+          featureEntity: item.featureEntity,
+          tableName: item.tableName,
         });
       } else {
         throw this._mocody_createGenericError("Invalid transaction kind");
@@ -458,6 +470,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
       dataIds: uniqueIds,
       fields: fieldKeys as string[],
       featureEntity: this._mocody_featureEntityValue,
+      tableName: this._mocody_tableFullName,
     });
 
     if (!withCondition?.length) return dataMany;
@@ -701,13 +714,17 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
       }
     }
 
-    const indexes = await this._mocody_sqliteOrmInstance().sqliteorm_getIndexes();
-    const indexCurrent = await this._mocody_sqliteOrmInstance().sqliteorm_getIndexByName({ indexName: paramOption.indexName });
+    const indexes = await this._mocody_sqliteOrmInstance().sqliteorm_getIndexes({ tableName: this._mocody_tableFullName });
+    const indexCurrent = await this._mocody_sqliteOrmInstance().sqliteorm_getIndexByName({
+      indexName: paramOption.indexName,
+      tableName: this._mocody_tableFullName,
+    });
 
     LoggingService.logAsString({ indexes });
     LoggingService.logAsString({ indexCurrent: indexCurrent || null });
 
     const dataResults = await this._mocody_sqliteOrmInstance().sqliteorm_find<TData>({
+      tableName: this._mocody_tableFullName,
       queryOption: {
         selector: { ...queryDefDataOrdered } as any,
         fields: projection,
@@ -739,6 +756,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
     const dataInDb = await this._mocody_sqliteOrmInstance().sqliteorm_getById({
       dataId,
       featureEntity: this._mocody_featureEntityValue,
+      tableName: this._mocody_tableFullName,
     });
 
     if (!(dataInDb?.id === dataId && dataInDb.featureEntity === this._mocody_featureEntityValue)) {
@@ -753,6 +771,7 @@ export class SqliteOrmDataOperation<T extends IMocodyCoreEntityModel> extends Re
     const ok = await this._mocody_sqliteOrmInstance().sqliteorm_deleteById({
       dataId: dataInDb.id,
       featureEntity: this._mocody_featureEntityValue,
+      tableName: this._mocody_tableFullName,
     });
 
     if (!ok) {

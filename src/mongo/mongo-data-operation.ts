@@ -446,7 +446,7 @@ export class MongoDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
   }): Promise<IMocodyPreparedTransaction[]> {
     const transactData: IMocodyPreparedTransaction[] = [];
 
-    const { partitionKeyFieldName } = this._mocody_getLocalVariables();
+    const { partitionKeyFieldName, featureEntityValue } = this._mocody_getLocalVariables();
 
     for (const item of transactPrepareInfo) {
       if (item.kind === "create") {
@@ -456,6 +456,7 @@ export class MongoDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
           partitionKeyFieldName,
           tableName: this._mocody_tableFullName,
           kind: item.kind,
+          featureEntity: featureEntityValue,
         });
       } else if (item.kind === "update") {
         const { validatedDataWithTTL } = await this._mocody_validateReady({ data: item.data });
@@ -464,6 +465,7 @@ export class MongoDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
           data: validatedDataWithTTL,
           partitionKeyFieldName,
           tableName: this._mocody_tableFullName,
+          featureEntity: featureEntityValue,
           kind: item.kind,
           keyQuery: { _id: nativeId },
         });
@@ -473,6 +475,7 @@ export class MongoDataOperation<T extends IMocodyCoreEntityModel> extends RepoMo
           partitionKeyFieldName,
           tableName: this._mocody_tableFullName,
           kind: item.kind,
+          featureEntity: featureEntityValue,
           keyQuery: { _id: nativeId },
         });
       }

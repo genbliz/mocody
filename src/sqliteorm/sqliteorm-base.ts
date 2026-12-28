@@ -11,7 +11,6 @@ const columnsArrayStatic = Object.values(SqliteOrmCoreColumnStatic);
 
 type IOptions = {
   dbPath: string;
-  tableName: string;
 };
 
 type IDbParams = number | string | null;
@@ -19,12 +18,12 @@ type IDbParams = number | string | null;
 type IIndexCreate = {
   indexName: string;
   fields: string[];
+  tableName: string;
 };
 
 export class SqliteOrm<T extends IMocodyCoreEntityModel> {
   readonly dbInstance: DatabaseSync;
-  readonly tableName: IOptions["tableName"];
-  private isDeleteExpiredRecordsRunning = false;
+  private isDeleteExpiredRecordsRunning: Record<string, boolean> = {};
 
   private readonly queriableCoreFields: string[] = columnsArrayStatic.filter((f) => {
     return f !== SqliteOrmCoreColumnStatic.tbl_additional_items_content;
@@ -37,13 +36,14 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     //
     const wals = [`PRAGMA journal_mode = WAL;`, `PRAGMA synchronous = NORMAL;`];
     this.dbInstance.exec(wals.join("\n"));
-    //
-    this.tableName = opt.tableName;
-    this.createTable();
-    this.createInternalIndexes().catch(() => {});
   }
 
-  private createTable() {
+  async initializeTable({ tableName }: { tableName: string }) {
+    this.createTable({ tableName });
+    await this.createInternalIndexes({ tableName });
+  }
+
+  private createTable({ tableName }: { tableName: string }) {
     const sql = [
       //
       `${SqliteOrmCoreColumnStatic._compositeId} TEXT PRIMARY KEY`,
@@ -53,24 +53,25 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       `${SqliteOrmCoreColumnStatic.dangerouslyExpireAtTTL} TEXT`,
       `${SqliteOrmCoreColumnStatic.tbl_additional_items_content} TEXT NOT NULL CHECK (json_valid(${SqliteOrmCoreColumnStatic.tbl_additional_items_content}))`,
     ].join(",\n");
-    this.dbInstance.exec(`CREATE TABLE IF NOT EXISTS ${this.tableName} (${sql})`);
+    this.dbInstance.exec(`CREATE TABLE IF NOT EXISTS ${tableName} (${sql})`);
   }
 
-  async deleteExpiredRecords({ limit = 500 }: { limit?: number } = {}) {
+  async deleteExpiredRecords({ tableName, limit = 500 }: { limit?: number; tableName: string }) {
     try {
-      if (this.isDeleteExpiredRecordsRunning) return;
+      if (this.isDeleteExpiredRecordsRunning[tableName]) return;
 
-      this.isDeleteExpiredRecordsRunning = true;
+      this.isDeleteExpiredRecordsRunning[tableName] = true;
 
       const nowDate = new Date().toISOString();
 
       const indexName01 = this.composeFullNameOfIndex({
+        tableName,
         indexName: SqliteOrmInternalIndex[SqliteOrmCoreColumnStatic.dangerouslyExpireAt].indexName,
       });
 
       const sql01 = [
         `SELECT ${SqliteOrmCoreColumnStatic._compositeId}`,
-        `FROM ${this.tableName} INDEXED BY ${indexName01}`,
+        `FROM ${tableName} INDEXED BY ${indexName01}`,
         `WHERE ${SqliteOrmCoreColumnStatic.dangerouslyExpireAt} > ?`,
         `AND ${SqliteOrmCoreColumnStatic.dangerouslyExpireAt} <= ?`,
         `LIMIT ${limit || 500}`,
@@ -80,7 +81,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
       const sql = [
         //
-        `DELETE FROM ${this.tableName}`,
+        `DELETE FROM ${tableName}`,
         `WHERE ${SqliteOrmCoreColumnStatic._compositeId} IN (${sqlSub})`,
       ].join(" ");
 
@@ -94,13 +95,13 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
         deletedCount: changesData.changes,
       });
 
-      this.isDeleteExpiredRecordsRunning = false;
+      this.isDeleteExpiredRecordsRunning[tableName] = false;
 
       return {
         deletedCount: changesData.changes,
       };
     } catch (error) {
-      this.isDeleteExpiredRecordsRunning = false;
+      this.isDeleteExpiredRecordsRunning[tableName] = false;
       LoggingService.error(error);
       return null;
     }
@@ -125,12 +126,13 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     }
   }
 
-  private async createInternalIndexes() {
+  private async createInternalIndexes({ tableName }: { tableName: string }) {
     for (const item of Object.values(SqliteOrmInternalIndex)) {
       try {
         await this.createIndex({
           indexName: item.indexName,
           fields: item.fields,
+          tableName,
         });
       } catch (error) {
         LoggingService.error(error);
@@ -138,43 +140,23 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     }
   }
 
-  async createManyIndexes(indexList: IIndexCreate[]) {
-    const indexexCreated: { indexName: string }[] = [];
-    for (const indexItem of indexList) {
-      try {
-        const indexItemCreateResult = await this.createIndex({
-          fields: indexItem.fields,
-          indexName: indexItem.indexName,
-        });
-        if (indexItemCreateResult?.indexName) {
-          LoggingService.logAsString({ "@createManyIndexes": true, indexItemCreateResult });
-          indexexCreated.push(indexItemCreateResult);
-        }
-      } catch (error) {
-        LoggingService.error(error);
-        throw error;
-      }
-    }
-    return indexexCreated;
-  }
-
-  async createIndex({ indexName, fields }: IIndexCreate) {
-    const checkIndex = await this.getIndexByName({ indexName });
+  async createIndex({ indexName, fields, tableName }: IIndexCreate) {
+    const checkIndex = await this.getIndexByName({ indexName, tableName });
     if (checkIndex) return { indexName: checkIndex };
 
     const virtualQuery: string[] = [];
-    const indexName01 = this.composeFullNameOfIndex({ indexName });
+    const indexName01 = this.composeFullNameOfIndex({ indexName, tableName });
 
     for (const field of fields) {
       if (!this.isFieldPartOfCore(field)) {
-        const hasCol = await this.hasColumn({ field });
+        const hasCol = await this.hasColumn({ field, tableName });
 
         if (!hasCol) {
           const columnPath = `json_extract(${SqliteOrmCoreColumnStatic.tbl_additional_items_content}, '$.${field}')`;
 
           const sqlVirtual = [
             //
-            `ALTER TABLE ${this.tableName}`,
+            `ALTER TABLE ${tableName}`,
             `ADD COLUMN ${field} TEXT`,
             `GENERATED ALWAYS AS (${columnPath}) VIRTUAL`,
           ].join("\n");
@@ -192,7 +174,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     const sql = [
       //
       `CREATE INDEX IF NOT EXISTS ${indexName01}`,
-      `ON ${this.tableName} (${fields.join(", \n")})`,
+      `ON ${tableName} (${fields.join(", \n")})`,
     ].join("\n");
 
     LoggingService.logAsString({ "@createIndex": true, sql });
@@ -201,13 +183,13 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     await UtilService.waitUntilMilliseconds(10);
 
-    const indexNameReturn = await this.getIndexByName({ indexName });
+    const indexNameReturn = await this.getIndexByName({ indexName, tableName });
     if (!indexNameReturn) return null;
     return { indexName: indexNameReturn };
   }
 
-  private composeFullNameOfIndex({ indexName }: { indexName: string }) {
-    const prefix01 = `idx_${this.tableName}`;
+  private composeFullNameOfIndex({ indexName, tableName }: { indexName: string; tableName: string }) {
+    const prefix01 = `idx_${tableName}`;
     if (indexName.startsWith(prefix01)) return indexName;
     return [prefix01, indexName].join("__");
   }
@@ -219,15 +201,15 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     return [featureEntity, dataId].join(":");
   }
 
-  async getIndexByName({ indexName }: { indexName: string }) {
+  async getIndexByName({ indexName, tableName }: { indexName: string; tableName: string }) {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ indexName });
-    const results = await this.getIndexes();
-    const name01 = this.composeFullNameOfIndex({ indexName });
+    const results = await this.getIndexes({ tableName });
+    const name01 = this.composeFullNameOfIndex({ indexName, tableName });
     return results.find((f) => f.name.toLowerCase() === name01.toLowerCase())?.name;
   }
 
-  async getColumns() {
-    const columns = this.dbInstance.prepare(`PRAGMA table_xinfo('${this.tableName}')`).all();
+  async getColumns({ tableName }: { tableName: string }) {
+    const columns = this.dbInstance.prepare(`PRAGMA table_xinfo('${tableName}')`).all();
     const results = columns.map((item) => {
       return {
         name: item["name"] as string,
@@ -237,13 +219,13 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     return Promise.resolve(results);
   }
 
-  async hasColumn({ field }: { field: string }) {
+  async hasColumn({ field, tableName }: { field: string; tableName: string }) {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ field });
-    const columns = await this.getColumns();
+    const columns = await this.getColumns({ tableName });
     return columns.some((f) => f.name.toLowerCase() === field.toLowerCase());
   }
 
-  async getIndexes() {
+  async getIndexes({ tableName }: { tableName: string }) {
     const sql = [
       //
       `SELECT name, sql`,
@@ -254,7 +236,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     ].join(" \n");
 
     LoggingService.logAsString({ "@getIndexes": true, sql });
-    const result_details = this.dbInstance.prepare(sql).all(this.tableName);
+    const result_details = this.dbInstance.prepare(sql).all(tableName);
 
     const results = result_details.map((item) => {
       return {
@@ -266,9 +248,9 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     return await Promise.resolve(results);
   }
 
-  async deleteIndex({ indexName }: { indexName: string }) {
+  async deleteIndex({ indexName, tableName }: { indexName: string; tableName: string }) {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ indexName });
-    const indexName01 = this.composeFullNameOfIndex({ indexName });
+    const indexName01 = this.composeFullNameOfIndex({ indexName, tableName });
     await this.base_exec(`DROP INDEX IF EXISTS $${indexName01}`);
   }
 
@@ -405,7 +387,17 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     return result01;
   }
 
-  async findOneById({ dataId, fields, featureEntity }: { dataId: string; fields?: string[]; featureEntity: string }) {
+  async findOneById({
+    dataId,
+    fields,
+    featureEntity,
+    tableName,
+  }: {
+    dataId: string;
+    fields?: string[];
+    featureEntity: string;
+    tableName: string;
+  }) {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ dataId, featureEntity });
 
     const { out_fields, sql_fields } = this.prepareProjection({
@@ -418,7 +410,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     const sql = [
       //
       `SELECT ${sql_fields}`,
-      `FROM "${this.tableName}"`,
+      `FROM "${tableName}"`,
       `WHERE ${SqliteOrmCoreColumnStatic._compositeId} = ?`,
       `AND ${SqliteOrmCoreColumnStatic.featureEntity} = ?`,
     ].join(" ");
@@ -433,25 +425,47 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     return this.extractKeyAndOutput({ fields: out_fields, result });
   }
 
-  async getById({ dataId, fields, featureEntity }: { dataId: string; fields?: string[]; featureEntity: string }) {
+  async getById({
+    dataId,
+    fields,
+    featureEntity,
+    tableName,
+  }: {
+    dataId: string;
+    fields?: string[];
+    featureEntity: string;
+    tableName: string;
+  }) {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ dataId, featureEntity });
 
     const result = await this.findOneById({
       dataId,
       fields,
       featureEntity,
+      tableName,
     });
 
     return result;
   }
 
-  async update({ dataId, updateData, featureEntity }: { dataId: string; updateData: T; featureEntity: string }) {
+  async update({
+    dataId,
+    updateData,
+    featureEntity,
+    tableName,
+  }: {
+    dataId: string;
+    updateData: T;
+    featureEntity: string;
+    tableName: string;
+  }) {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ dataId, featureEntity });
 
     const { params, sql } = await this.updatePrepared({
       dataId,
       updateData,
       featureEntity,
+      tableName,
     });
 
     const result = await this.prepare_run({
@@ -463,13 +477,24 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
       return await this.getByIdStrict({
         dataId,
         featureEntity,
+        tableName,
       });
     }
 
     throw new MocodyGenericError("Could not update");
   }
 
-  private async updatePrepared({ dataId, updateData, featureEntity }: { dataId: string; updateData: T; featureEntity: string }) {
+  private async updatePrepared({
+    dataId,
+    updateData,
+    featureEntity,
+    tableName,
+  }: {
+    dataId: string;
+    updateData: T;
+    featureEntity: string;
+    tableName: string;
+  }) {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ dataId, featureEntity });
 
     const params: IDbParams[] = [];
@@ -480,9 +505,9 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const updateData02 = this.toPlainObject(updateData);
 
-    await this.getByIdStrict({ dataId, featureEntity });
+    await this.getByIdStrict({ dataId, featureEntity, tableName });
 
-    const sql = [`UPDATE "${this.tableName}"`];
+    const sql = [`UPDATE "${tableName}"`];
 
     {
       const { id, featureEntity, ...updateData01 } = this.toPlainObject(updateData);
@@ -518,7 +543,17 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     return { sql: sql.join(" "), params };
   }
 
-  async getByIds({ dataIds, fields, featureEntity }: { dataIds: string[]; fields?: string[]; featureEntity: string }) {
+  async getByIds({
+    dataIds,
+    fields,
+    featureEntity,
+    tableName,
+  }: {
+    dataIds: string[];
+    fields?: string[];
+    featureEntity: string;
+    tableName: string;
+  }) {
     if (!dataIds?.length) return [];
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ featureEntity });
 
@@ -536,7 +571,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     const sql = [
       //
       `SELECT ${sql_fields}`,
-      `FROM "${this.tableName}"`,
+      `FROM "${tableName}"`,
       `WHERE ${SqliteOrmCoreColumnStatic._compositeId} IN (${placeholders})`,
       `AND ${SqliteOrmCoreColumnStatic.featureEntity} = ?`,
     ].join(" ");
@@ -578,12 +613,15 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     };
   }
 
-  async queryReady<Tl = T>(query: ISqliteOrmMangoQuery<Tl>) {
+  async queryReady<Tl = T>({ query, tableName }: { query: ISqliteOrmMangoQuery<Tl>; tableName: string }) {
     const queryOpt = compileMangoToSqlite(query);
     let indexNameInclude = "";
 
     if (query?.useIndex) {
-      const indexName01 = this.composeFullNameOfIndex({ indexName: query.useIndex });
+      const indexName01 = this.composeFullNameOfIndex({
+        indexName: query.useIndex,
+        tableName,
+      });
       indexNameInclude = `INDEXED BY ${indexName01}`;
     }
 
@@ -595,7 +633,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     const sql01 = [
       //
       `SELECT ${sql_fields}`,
-      `FROM ${this.tableName} ${indexNameInclude}`,
+      `FROM ${tableName} ${indexNameInclude}`,
       `WHERE ${queryOpt.where}`,
     ];
 
@@ -628,8 +666,8 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     return results;
   }
 
-  async createDocument(dataInput: T) {
-    const { params, sql } = await this.createPreparedInsert(dataInput);
+  async createDocument({ dataInput, tableName }: { dataInput: T; tableName: string }) {
+    const { params, sql } = await this.createPreparedInsert({ dataInput, tableName });
 
     const result = await this.prepare_run({
       sql,
@@ -639,13 +677,14 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     LoggingService.logAsString({ result_create: result });
 
     const data01 = await this.getByIdStrict({
+      tableName,
       dataId: dataInput.id,
       featureEntity: dataInput.featureEntity,
     });
     return data01;
   }
 
-  private async createPreparedInsert(dataInput: T) {
+  private async createPreparedInsert({ dataInput, tableName }: { dataInput: T; tableName: string }) {
     const { id, featureEntity, dangerouslyExpireAt, dangerouslyExpireAtTTL, ...item } = dataInput;
 
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ id, featureEntity });
@@ -667,7 +706,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const sql = [
       //
-      `INSERT INTO ${this.tableName} (${coreFields.join(", ")})`,
+      `INSERT INTO ${tableName} (${coreFields.join(", ")})`,
       `VALUES (?, ?, ?, ?, ?, json(?))`,
     ].join(" \n");
 
@@ -688,19 +727,24 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     try {
       for (const itemData of dataTransacts) {
         if (itemData.kind === "create") {
-          const { params, sql } = await this.createPreparedInsert(itemData.data);
+          const { params, sql } = await this.createPreparedInsert({
+            dataInput: itemData.data,
+            tableName: itemData.tableName,
+          });
           await this.prepare_run({ params, sql });
         } else if (itemData.kind === "update") {
           const { params, sql } = await this.updatePrepared({
             dataId: itemData.dataId,
             updateData: itemData.data,
             featureEntity: itemData.featureEntity,
+            tableName: itemData.tableName,
           });
           await this.prepare_run({ params, sql });
         } else if (itemData.kind === "delete") {
           const { params, sql } = await this.deleteById_Prepare({
             dataId: itemData.dataId,
             featureEntity: itemData.featureEntity,
+            tableName: itemData.tableName,
           });
           await this.prepare_run({ params, sql });
         } else {
@@ -717,7 +761,15 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     }
   }
 
-  private async deleteById_Prepare({ dataId, featureEntity }: { dataId: string; featureEntity: string }) {
+  private async deleteById_Prepare({
+    dataId,
+    featureEntity,
+    tableName,
+  }: {
+    dataId: string;
+    featureEntity: string;
+    tableName: string;
+  }) {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ dataId, featureEntity });
 
     const compositeId = this.composeNativeId({
@@ -727,7 +779,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const sql = [
       //
-      `DELETE FROM "${this.tableName}"`,
+      `DELETE FROM "${tableName}"`,
       `WHERE ${SqliteOrmCoreColumnStatic._compositeId} = ?`,
       `AND ${SqliteOrmCoreColumnStatic.featureEntity} = ?`,
     ].join(" ");
@@ -738,14 +790,15 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
     };
   }
 
-  async deleteById({ dataId, featureEntity }: { dataId: string; featureEntity: string }) {
+  async deleteById({ dataId, featureEntity, tableName }: { dataId: string; featureEntity: string; tableName: string }) {
     MocodyErrorUtilsService.mocody_helper_validateRequiredString({ dataId, featureEntity });
 
-    const data01 = await this.getByIdStrict({ dataId, featureEntity });
+    const data01 = await this.getByIdStrict({ dataId, featureEntity, tableName });
 
     const { params, sql } = await this.deleteById_Prepare({
       dataId: data01.id,
       featureEntity,
+      tableName,
     });
 
     const result = await this.prepare_run({

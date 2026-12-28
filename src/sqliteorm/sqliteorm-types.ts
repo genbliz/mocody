@@ -65,6 +65,7 @@ interface ISqliteOrmTransaction_Create<T> {
   kind: "create";
   data: T;
   featureEntity: string;
+  tableName: string;
 }
 
 interface ISqliteOrmTransaction_Update<T> {
@@ -72,12 +73,14 @@ interface ISqliteOrmTransaction_Update<T> {
   data: T;
   dataId: string;
   featureEntity: string;
+  tableName: string;
 }
 
 interface ISqliteOrmTransaction_Delete<T> {
   kind: "delete";
   dataId: string;
   featureEntity: string;
+  tableName: string;
 }
 
 export type ISqliteOrmTransaction<T> =

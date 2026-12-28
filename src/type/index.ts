@@ -131,6 +131,7 @@ interface IMocodyPreparedCreateTransaction {
   tableName: string;
   data: Record<string, any>;
   partitionKeyFieldName: "id";
+  featureEntity: string;
 }
 
 interface IMocodyPreparedUpdateTransaction {
@@ -139,6 +140,7 @@ interface IMocodyPreparedUpdateTransaction {
   data: Record<string, any>;
   keyQuery: Record<string, any>;
   partitionKeyFieldName: "id";
+  featureEntity: string;
 }
 
 interface IMocodyPreparedDeleteTransaction {
@@ -146,6 +148,7 @@ interface IMocodyPreparedDeleteTransaction {
   tableName: string;
   keyQuery: Record<string, any>;
   partitionKeyFieldName: "id";
+  featureEntity: string;
 }
 
 export type IMocodyPreparedTransaction =

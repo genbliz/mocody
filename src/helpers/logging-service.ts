@@ -23,6 +23,14 @@ class LoggingServiceBase {
     }
   }
 
+  errorMust(error: unknown) {
+    try {
+      console.error(error);
+    } catch (error) {
+      //
+    }
+  }
+
   log(message: unknown, ...optionalParams: unknown[]) {
     try {
       if (this.canLog) {

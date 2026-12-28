@@ -372,6 +372,7 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
           tableName: tableFullName,
           data: marshalled,
           partitionKeyFieldName,
+          featureEntity: featureEntityValue,
         });
       } else if (transactInfoItem.kind === "update") {
         const dataMust = this._mocody_getBaseObject({ dataId: transactInfoItem.dataId });
@@ -392,6 +393,7 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
           kind: transactInfoItem.kind,
           tableName: tableFullName,
           data: MocodyUtil.marshallFromJson(validatedData01),
+          featureEntity: featureEntityValue,
           keyQuery: {
             [partitionKeyFieldName]: { S: transactInfoItem.dataId },
             [sortKeyFieldName]: { S: featureEntityValue },
@@ -402,6 +404,7 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
           partitionKeyFieldName,
           kind: transactInfoItem.kind,
           tableName: tableFullName,
+          featureEntity: featureEntityValue,
           keyQuery: {
             [partitionKeyFieldName]: { S: transactInfoItem.dataId },
             [sortKeyFieldName]: { S: featureEntityValue },
