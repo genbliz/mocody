@@ -1108,7 +1108,7 @@ export class DynamoDataOperation<T extends IMocodyCoreEntityModel> extends RepoM
 
     const { tableFullName, featureEntityValue } = this._mocody_getLocalVariables();
 
-    const dataExist = await this._mocody_dynamoInit().dynamo_deleteById<T>({
+    const dataExist = await this._mocody_dynamoInit().dynamo_deleteById({
       dataId,
       tableFullName,
       withCondition,

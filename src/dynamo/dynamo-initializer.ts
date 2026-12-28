@@ -28,18 +28,26 @@ import { MocodyUtil } from "../helpers/mocody-utils";
 import type { IMocodyFieldCondition, IMocodyQueryDefinition } from "../type";
 import { DynamoCoreColumnStatic } from "./dynamo-constants";
 import { DynamoFilterQueryOperation } from "./dynamo-filter-query-operation";
+import { DynamoSyncOperationEnum } from "./dynamo-types";
 const concurrency = throat(1);
+
+type ICallBackParams<T> = { data: T; operation: string };
 
 type IOptions<T = any> = {
   isEnabled: boolean;
   dynamoClientConfig: DynamoDBClientConfig;
   actionCallbackHooks?: {
     isEnabled: boolean;
-    recordCreated?: (data: any) => Promise<void>;
-    recordUpdated?: (data: any) => Promise<void>;
-    recordDeleted?: (data: any) => Promise<void>;
-    recordFind?: (data: any[]) => Promise<void>;
-    recordFindOne?: (data: any) => Promise<void>;
+    // recordCreated?: (data: any) => Promise<void>;
+    // recordUpdated?: (data: any) => Promise<void>;
+    // recordDeleted?: (data: any) => Promise<void>;
+    // recordFind?: (data: any[]) => Promise<void>;
+    // recordFindOne?: (data: any) => Promise<void>;
+    recordCreated?: (params: ICallBackParams<T>) => Promise<void>;
+    recordUpdated?: (params: ICallBackParams<T>) => Promise<void>;
+    recordDeleted?: (params: ICallBackParams<T>) => Promise<void>;
+    recordFind?: ({ data }: { data: T[] }) => Promise<void>;
+    recordFindOne?: ({ data }: { data: T }) => Promise<void>;
   };
   indexes?: { indexName: string; fields: string[] }[];
 };
@@ -166,7 +174,10 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     if (this.baseConfig.actionCallbackHooks?.isEnabled) {
       if (typeof this.baseConfig.actionCallbackHooks?.recordCreated === "function") {
         try {
-          await this.baseConfig.actionCallbackHooks.recordCreated(data01);
+          await this.baseConfig.actionCallbackHooks.recordCreated({
+            data: data01,
+            operation: DynamoSyncOperationEnum.CREATE,
+          });
         } catch (error) {
           LoggingService.error(error);
         }
@@ -253,18 +264,21 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
   }
 
   async dynamo_Update(params: Parameters<typeof this.dynamo_UpdateBase>[number]) {
-    const data01 = await this.dynamo_UpdateBase<T>(params);
+    const data = await this.dynamo_UpdateBase<T>(params);
 
     if (this.baseConfig.actionCallbackHooks?.isEnabled) {
       if (typeof this.baseConfig.actionCallbackHooks?.recordUpdated === "function") {
         try {
-          await this.baseConfig.actionCallbackHooks.recordUpdated(data01);
+          await this.baseConfig.actionCallbackHooks.recordUpdated({
+            data,
+            operation: DynamoSyncOperationEnum.UPDATE,
+          });
         } catch (error) {
           LoggingService.error(error);
         }
       }
     }
-    return data01;
+    return data;
   }
 
   async dynamo_pushReplicate_Update(params: Parameters<typeof this.dynamo_UpdateBase>[number]) {
@@ -362,19 +376,22 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
     return dataExist;
   }
 
-  async dynamo_deleteById<T>(params: Parameters<typeof this.dynamo_deleteByIdBase>[number]) {
-    const result01 = await this.dynamo_deleteByIdBase<T>(params);
+  async dynamo_deleteById(params: Parameters<typeof this.dynamo_deleteByIdBase>[number]) {
+    const data = await this.dynamo_deleteByIdBase<T>(params);
 
     if (this.baseConfig.actionCallbackHooks?.isEnabled) {
       if (typeof this.baseConfig.actionCallbackHooks?.recordDeleted === "function") {
         try {
-          await this.baseConfig.actionCallbackHooks.recordDeleted(result01);
+          await this.baseConfig.actionCallbackHooks.recordDeleted({
+            data,
+            operation: DynamoSyncOperationEnum.DELETE,
+          });
         } catch (error) {
           LoggingService.error(error);
         }
       }
     }
-    return result01;
+    return data;
   }
 
   async dynamo_pushReplicate_Delete(params: Parameters<typeof this.dynamo_deleteByIdBase>[number]) {

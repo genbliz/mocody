@@ -54,6 +54,8 @@ interface IOptionsBase {
   excludeFeatureEntityFromSync?: string[];
 }
 
+type ICallBackParams<T> = { data: T; operation: string };
+
 interface IOptionCore<T> extends IOptionsBase {
   purpose: typeof SqliteOrmPurposeEnum.SAVE_PULL;
   livePushConfig?: never;
@@ -64,11 +66,11 @@ interface IOptionCore<T> extends IOptionsBase {
   };
   actionCallbackHooks?: {
     isEnabled: boolean;
-    recordCreated?: (data: T, operation: string) => Promise<void>;
-    recordUpdated?: (data: T, operation: string) => Promise<void>;
-    recordDeleted?: (data: T, operation: string) => Promise<void>;
-    recordFind?: (data: T[]) => Promise<void>;
-    recordFindOne?: (data: T) => Promise<void>;
+    recordCreated?: (params: ICallBackParams<T>) => Promise<void>;
+    recordUpdated?: (params: ICallBackParams<T>) => Promise<void>;
+    recordDeleted?: (params: ICallBackParams<T>) => Promise<void>;
+    recordFind?: ({ data }: { data: T[] }) => Promise<void>;
+    recordFindOne?: ({ data }: { data: T }) => Promise<void>;
   };
 }
 
@@ -197,7 +199,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (result && typeof this.baseConfig.actionCallbackHooks?.recordFindOne === "function") {
           try {
-            await this.baseConfig.actionCallbackHooks.recordFindOne(result);
+            await this.baseConfig.actionCallbackHooks.recordFindOne({ data: result });
           } catch (error) {
             LoggingService.error(error);
           }
@@ -241,7 +243,10 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (typeof this.baseConfig.actionCallbackHooks?.recordCreated === "function") {
           try {
-            await this.baseConfig.actionCallbackHooks.recordCreated(result, SqliteOrmSyncOperationEnum.CREATE);
+            await this.baseConfig.actionCallbackHooks.recordCreated({
+              data: result,
+              operation: SqliteOrmSyncOperationEnum.CREATE,
+            });
           } catch (error) {
             LoggingService.error(error);
           }
@@ -274,7 +279,10 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (typeof this.baseConfig.actionCallbackHooks?.recordUpdated === "function") {
           try {
-            await this.baseConfig.actionCallbackHooks.recordUpdated(result, SqliteOrmSyncOperationEnum.UPDATE);
+            await this.baseConfig.actionCallbackHooks.recordUpdated({
+              data: result,
+              operation: SqliteOrmSyncOperationEnum.UPDATE,
+            });
           } catch (error) {
             LoggingService.error(error);
           }
@@ -303,7 +311,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (typeof this.baseConfig.actionCallbackHooks?.recordFind === "function") {
           try {
-            await this.baseConfig.actionCallbackHooks.recordFind(result as any[]);
+            await this.baseConfig.actionCallbackHooks.recordFind({ data: result as any[] });
           } catch (error) {
             LoggingService.error(error);
           }
@@ -322,7 +330,10 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (typeof this.baseConfig.actionCallbackHooks?.recordDeleted === "function") {
           try {
-            await this.baseConfig.actionCallbackHooks.recordDeleted(result, SqliteOrmSyncOperationEnum.DELETE);
+            await this.baseConfig.actionCallbackHooks.recordDeleted({
+              data: result,
+              operation: SqliteOrmSyncOperationEnum.DELETE,
+            });
           } catch (error) {
             LoggingService.error(error);
           }
