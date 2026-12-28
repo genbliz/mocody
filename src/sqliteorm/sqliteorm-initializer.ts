@@ -57,6 +57,7 @@ interface IOptionsBase {
   definedTablesConfig: {
     tableName: string;
     canRunActionCallbackHook: boolean;
+    isSyncTable: boolean;
     purpose?: SqliteOrmPurposeEnum;
   }[];
   indexes?: { indexName: string; fields: string[] }[];
@@ -64,7 +65,7 @@ interface IOptionsBase {
 }
 
 interface IOptionCore<T> extends IOptionsBase {
-  purpose: typeof SqliteOrmPurposeEnum.SAVE_PULL;
+  syncTableName: string;
   livePullConfig?: {
     isEnabled: boolean;
     pullUrl?: string;
@@ -78,12 +79,7 @@ interface IOptionCore<T> extends IOptionsBase {
     recordFind?: (params: ICallBackFindParams<T[]>) => Promise<void>;
     recordFindOne?: (params: ICallBackFindParams<T>) => Promise<void>;
   };
-}
-
-interface IOptionSync extends IOptionsBase {
-  purpose: typeof SqliteOrmPurposeEnum.SYNC_PUSH;
-  syncTableName: string;
-  livePushConfig: {
+  livePushConfig?: {
     isEnabled: boolean;
     pushUrl?: string;
     token?: string;
@@ -113,7 +109,7 @@ interface IOptionSync extends IOptionsBase {
   };
 }
 
-type IOptions<T = any> = IOptionCore<T> | IOptionSync;
+type IOptions<T = any> = IOptionCore<T>;
 
 export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   private _sqlInstance: SqliteOrm<T> | undefined;
@@ -199,7 +195,9 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     const db01 = await this.sqliteorm_getDbInstance();
     const result = await db01.getById({ dataId, featureEntity, tableName });
 
-    if (this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
+    const canRunCallback = this.canRunCallbackHook(tableName);
+
+    if (canRunCallback) {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (result && typeof this.baseConfig.actionCallbackHooks?.recordFindOne === "function") {
           try {
@@ -250,19 +248,26 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     });
   }
 
+  private isSyncTable(tableName: string) {
+    if (!this.baseConfig?.definedTablesConfig?.length) return false;
+    return this.baseConfig.definedTablesConfig.some((f) => {
+      return f.tableName === tableName && f.isSyncTable === true;
+    });
+  }
+
   async sqliteorm_create({ validatedData, tableName }: { validatedData: any; tableName: string }) {
     const result = await this.sqliteorm_create_BASE({ validatedData, tableName });
 
     const canRunCallback = this.canRunCallbackHook(tableName);
 
-    if (canRunCallback && this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
+    if (canRunCallback) {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (typeof this.baseConfig.actionCallbackHooks?.recordCreated === "function") {
           try {
             await this.baseConfig.actionCallbackHooks.recordCreated({
+              tableName,
               data: result,
               operation: SqliteOrmSyncOperationEnum.CREATE,
-              tableName,
             });
           } catch (error) {
             LoggingService.error(error);
@@ -294,14 +299,14 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const canRunCallback = this.canRunCallbackHook(tableName);
 
-    if (canRunCallback && this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
+    if (canRunCallback) {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (typeof this.baseConfig.actionCallbackHooks?.recordUpdated === "function") {
           try {
             await this.baseConfig.actionCallbackHooks.recordUpdated({
+              tableName,
               data: result,
               operation: SqliteOrmSyncOperationEnum.UPDATE,
-              tableName,
             });
           } catch (error) {
             LoggingService.error(error);
@@ -328,13 +333,14 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     const result = await this.sqliteorm_find__Base({ queryOption, tableName });
 
     const canRunCallback = this.canRunCallbackHook(tableName);
-    if (canRunCallback && this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
+
+    if (canRunCallback) {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (typeof this.baseConfig.actionCallbackHooks?.recordFind === "function") {
           try {
             await this.baseConfig.actionCallbackHooks.recordFind({
-              data: result as any[],
               tableName,
+              data: result as any[],
             });
           } catch (error) {
             LoggingService.error(error);
@@ -351,14 +357,15 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     const result = await db01.deleteById({ dataId, featureEntity, tableName });
 
     const canRunCallback = this.canRunCallbackHook(tableName);
-    if (canRunCallback && this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
+
+    if (canRunCallback) {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (typeof this.baseConfig.actionCallbackHooks?.recordDeleted === "function") {
           try {
             await this.baseConfig.actionCallbackHooks.recordDeleted({
+              tableName,
               data: result,
               operation: SqliteOrmSyncOperationEnum.DELETE,
-              tableName,
             });
           } catch (error) {
             LoggingService.error(error);
@@ -490,9 +497,9 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   async sqliteorm_operateSyncing({ data, operation, tableName }: { data: T; operation: string; tableName: string }) {
-    if (this.baseConfig.purpose !== SqliteOrmPurposeEnum.SYNC_PUSH) return;
     if (!data?.id) return;
     if (!data?.featureEntity) return;
+    if (!this.isSyncTable(tableName)) return;
 
     if (this.baseConfig.excludeFeatureEntityFromSync?.length) {
       if (this.baseConfig.excludeFeatureEntityFromSync.includes(data.featureEntity)) return;
@@ -561,7 +568,6 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   private async sqliteorm_fetchAndSyncDataChanges() {
     try {
       if (this.isFetchAndSyncDataChangesRunning) return;
-      if (this.baseConfig.purpose !== SqliteOrmPurposeEnum.SYNC_PUSH) return;
 
       const livePushConfig = this.baseConfig.livePushConfig;
       const tableName = this.baseConfig.syncTableName;
@@ -707,7 +713,6 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     });
 
     if (!this._sqlInstance) return;
-    if (this.baseConfig.purpose !== SqliteOrmPurposeEnum.SYNC_PUSH) return;
     if (!this.baseConfig?.livePushConfig?.isEnabled) return;
 
     if (this.syncTimer) {
