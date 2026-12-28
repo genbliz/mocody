@@ -42,15 +42,14 @@ interface IOptionsBase {
     fileName: string;
     folderFullPath: string;
     isEnabled: boolean;
-    dbTablesConfig: {
+    definedTablesConfig: {
       tableName: string;
-      canSync: boolean;
-      canRunActionCallbackHook?: boolean;
+      canRunActionCallbackHook: boolean;
       purpose?: SqliteOrmPurposeEnum;
     }[];
     canRunPeriodicExpireRecordsCleanup: boolean;
   };
-  indexes?: { indexName: string; fields: string[] }[];
+  indexes: { indexName: string; fields: string[] }[];
   excludeFeatureEntityFromSync?: string[];
 }
 
@@ -144,8 +143,8 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   private async sqliteorm_deleteExpiredRecords() {
     const db01 = await this.sqliteorm_getDbInstance();
 
-    if (this.baseConfig.localSqliteDbConfig?.dbTablesConfig?.length) {
-      for (const { tableName } of this.baseConfig.localSqliteDbConfig.dbTablesConfig) {
+    if (this.baseConfig.localSqliteDbConfig?.definedTablesConfig?.length) {
+      for (const { tableName } of this.baseConfig.localSqliteDbConfig.definedTablesConfig) {
         try {
           await db01?.deleteExpiredRecords({ tableName });
         } catch (error) {
@@ -236,10 +235,19 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     return result;
   }
 
+  private canRunCallbackHook(tableName: string) {
+    if (!this.baseConfig.localSqliteDbConfig?.definedTablesConfig?.length) return false;
+    return this.baseConfig.localSqliteDbConfig.definedTablesConfig.some((f) => {
+      return f.tableName === tableName && f.canRunActionCallbackHook === true;
+    });
+  }
+
   async sqliteorm_create({ validatedData, tableName }: { validatedData: any; tableName: string }) {
     const result = await this.sqliteorm_create_BASE({ validatedData, tableName });
 
-    if (this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
+    const canRunCallback = this.canRunCallbackHook(tableName);
+
+    if (canRunCallback && this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (typeof this.baseConfig.actionCallbackHooks?.recordCreated === "function") {
           try {
@@ -275,7 +283,9 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       updateData: validatedData,
     });
 
-    if (this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
+    const canRunCallback = this.canRunCallbackHook(tableName);
+
+    if (canRunCallback && this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (typeof this.baseConfig.actionCallbackHooks?.recordUpdated === "function") {
           try {
@@ -307,7 +317,8 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   async sqliteorm_find<Tk = T>({ queryOption, tableName }: { queryOption: ISqliteOrmMangoQuery<Tk>; tableName: string }) {
     const result = await this.sqliteorm_find__Base({ queryOption, tableName });
 
-    if (this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
+    const canRunCallback = this.canRunCallbackHook(tableName);
+    if (canRunCallback && this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (typeof this.baseConfig.actionCallbackHooks?.recordFind === "function") {
           try {
@@ -326,7 +337,8 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
 
     const result = await db01.deleteById({ dataId, featureEntity, tableName });
 
-    if (this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
+    const canRunCallback = this.canRunCallbackHook(tableName);
+    if (canRunCallback && this.baseConfig.purpose === SqliteOrmPurposeEnum.SAVE_PULL) {
       if (this.baseConfig.actionCallbackHooks?.isEnabled) {
         if (typeof this.baseConfig.actionCallbackHooks?.recordDeleted === "function") {
           try {
@@ -386,12 +398,12 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
           dbPath: `${dbPath}.sqlite`,
         });
 
-        if (localSqliteDbConfig.dbTablesConfig?.length) {
-          for (const item of localSqliteDbConfig.dbTablesConfig) {
+        if (localSqliteDbConfig.definedTablesConfig?.length) {
+          for (const item of localSqliteDbConfig.definedTablesConfig) {
             await this._sqlInstance.initializeTable({ tableName: item.tableName });
           }
 
-          for (const item of localSqliteDbConfig.dbTablesConfig) {
+          for (const item of localSqliteDbConfig.definedTablesConfig) {
             await this.applyIndexes({
               tableName: item.tableName,
               dbx: this._sqlInstance,

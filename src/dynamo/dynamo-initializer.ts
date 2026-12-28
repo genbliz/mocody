@@ -36,6 +36,10 @@ type ICallBackParams<T> = { data: T; operation: string };
 type IOptions<T = any> = {
   isEnabled: boolean;
   dynamoClientConfig: DynamoDBClientConfig;
+  dbTablesConfig: {
+    tableName: string;
+    canRunActionCallbackHook: boolean;
+  }[];
   actionCallbackHooks?: {
     isEnabled: boolean;
     // recordCreated?: (data: any) => Promise<void>;
@@ -171,7 +175,8 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
   async dynamo_Create(params: Parameters<typeof this.dynamo_CreateBase>[number]) {
     const data01 = await this.dynamo_CreateBase<T>(params);
 
-    if (this.baseConfig.actionCallbackHooks?.isEnabled) {
+    const canRunCallback = this.canRunCallbackHook(params.tableFullName);
+    if (canRunCallback && this.baseConfig.actionCallbackHooks?.isEnabled) {
       if (typeof this.baseConfig.actionCallbackHooks?.recordCreated === "function") {
         try {
           await this.baseConfig.actionCallbackHooks.recordCreated({
@@ -266,7 +271,8 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
   async dynamo_Update(params: Parameters<typeof this.dynamo_UpdateBase>[number]) {
     const data = await this.dynamo_UpdateBase<T>(params);
 
-    if (this.baseConfig.actionCallbackHooks?.isEnabled) {
+    const canRunCallback = this.canRunCallbackHook(params.tableFullName);
+    if (canRunCallback && this.baseConfig.actionCallbackHooks?.isEnabled) {
       if (typeof this.baseConfig.actionCallbackHooks?.recordUpdated === "function") {
         try {
           await this.baseConfig.actionCallbackHooks.recordUpdated({
@@ -284,6 +290,13 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
   async dynamo_pushReplicate_Update(params: Parameters<typeof this.dynamo_UpdateBase>[number]) {
     const data01 = await this.dynamo_UpdateBase<T>(params);
     return data01;
+  }
+
+  private canRunCallbackHook(tableName: string) {
+    if (!this.baseConfig?.dbTablesConfig?.length) return false;
+    return this.baseConfig.dbTablesConfig.some((f) => {
+      return f.tableName === tableName && f.canRunActionCallbackHook === true;
+    });
   }
 
   async dynamo_findOne<Tk extends T>({
@@ -319,7 +332,8 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
       if (!isPassed) return null;
     }
 
-    if (this.baseConfig.actionCallbackHooks?.isEnabled) {
+    const canRunCallback = this.canRunCallbackHook(tableFullName);
+    if (canRunCallback && this.baseConfig.actionCallbackHooks?.isEnabled) {
       if (typeof this.baseConfig.actionCallbackHooks?.recordFindOne === "function") {
         try {
           await this.baseConfig.actionCallbackHooks.recordFindOne(item);
@@ -379,7 +393,8 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
   async dynamo_deleteById(params: Parameters<typeof this.dynamo_deleteByIdBase>[number]) {
     const data = await this.dynamo_deleteByIdBase<T>(params);
 
-    if (this.baseConfig.actionCallbackHooks?.isEnabled) {
+    const canRunCallback = this.canRunCallbackHook(params.tableFullName);
+    if (canRunCallback && this.baseConfig.actionCallbackHooks?.isEnabled) {
       if (typeof this.baseConfig.actionCallbackHooks?.recordDeleted === "function") {
         try {
           await this.baseConfig.actionCallbackHooks.recordDeleted({
