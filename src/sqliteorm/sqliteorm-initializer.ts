@@ -42,13 +42,13 @@ interface IOptionsBase {
     fileName: string;
     folderFullPath: string;
     isEnabled: boolean;
-    definedTablesConfig: {
-      tableName: string;
-      canRunActionCallbackHook: boolean;
-      purpose?: SqliteOrmPurposeEnum;
-    }[];
     canRunPeriodicExpireRecordsCleanup: boolean;
   };
+  definedTablesConfig: {
+    tableName: string;
+    canRunActionCallbackHook: boolean;
+    purpose?: SqliteOrmPurposeEnum;
+  }[];
   indexes: { indexName: string; fields: string[] }[];
   excludeFeatureEntityFromSync?: string[];
 }
@@ -57,7 +57,6 @@ type ICallBackParams<T> = { data: T; operation: string };
 
 interface IOptionCore<T> extends IOptionsBase {
   purpose: typeof SqliteOrmPurposeEnum.SAVE_PULL;
-  livePushConfig?: never;
   livePullConfig?: {
     isEnabled: boolean;
     pullUrl?: string;
@@ -75,10 +74,8 @@ interface IOptionCore<T> extends IOptionsBase {
 
 interface IOptionSync extends IOptionsBase {
   purpose: typeof SqliteOrmPurposeEnum.SYNC_PUSH;
-  actionCallbackHooks?: never;
-  livePullConfig?: never;
   syncTableName: string;
-  livePushConfig?: {
+  livePushConfig: {
     isEnabled: boolean;
     pushUrl?: string;
     token?: string;
@@ -143,8 +140,8 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   private async sqliteorm_deleteExpiredRecords() {
     const db01 = await this.sqliteorm_getDbInstance();
 
-    if (this.baseConfig.localSqliteDbConfig?.definedTablesConfig?.length) {
-      for (const { tableName } of this.baseConfig.localSqliteDbConfig.definedTablesConfig) {
+    if (this.baseConfig.definedTablesConfig?.length) {
+      for (const { tableName } of this.baseConfig.definedTablesConfig) {
         try {
           await db01?.deleteExpiredRecords({ tableName });
         } catch (error) {
@@ -236,8 +233,8 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   }
 
   private canRunCallbackHook(tableName: string) {
-    if (!this.baseConfig.localSqliteDbConfig?.definedTablesConfig?.length) return false;
-    return this.baseConfig.localSqliteDbConfig.definedTablesConfig.some((f) => {
+    if (!this.baseConfig?.definedTablesConfig?.length) return false;
+    return this.baseConfig.definedTablesConfig.some((f) => {
       return f.tableName === tableName && f.canRunActionCallbackHook === true;
     });
   }
@@ -398,12 +395,12 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
           dbPath: `${dbPath}.sqlite`,
         });
 
-        if (localSqliteDbConfig.definedTablesConfig?.length) {
-          for (const item of localSqliteDbConfig.definedTablesConfig) {
+        if (this.baseConfig.definedTablesConfig?.length) {
+          for (const item of this.baseConfig.definedTablesConfig) {
             await this._sqlInstance.initializeTable({ tableName: item.tableName });
           }
 
-          for (const item of localSqliteDbConfig.definedTablesConfig) {
+          for (const item of this.baseConfig.definedTablesConfig) {
             await this.applyIndexes({
               tableName: item.tableName,
               dbx: this._sqlInstance,
@@ -701,8 +698,11 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       this.syncTimer = null;
     }
 
+    const min_Interval: number = 10_000;
+    const max_Interval: number = 300_000;
+    //
     const syncInterval01 = this.baseConfig.livePushConfig?.heartbeat || this.syncIntervalMs;
-    const syncIntervalMs = Math.max(Math.min(syncInterval01, 10_000), Math.min(syncInterval01, 300_000));
+    const syncIntervalMs = Math.min(Math.max(syncInterval01, min_Interval), max_Interval);
 
     LoggingService.log({ syncIntervalMs });
 

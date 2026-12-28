@@ -36,17 +36,12 @@ type ICallBackParams<T> = { data: T; operation: string };
 type IOptions<T = any> = {
   isEnabled: boolean;
   dynamoClientConfig: DynamoDBClientConfig;
-  dbTablesConfig: {
+  definedTablesConfig: {
     tableName: string;
     canRunActionCallbackHook: boolean;
   }[];
   actionCallbackHooks?: {
     isEnabled: boolean;
-    // recordCreated?: (data: any) => Promise<void>;
-    // recordUpdated?: (data: any) => Promise<void>;
-    // recordDeleted?: (data: any) => Promise<void>;
-    // recordFind?: (data: any[]) => Promise<void>;
-    // recordFindOne?: (data: any) => Promise<void>;
     recordCreated?: (params: ICallBackParams<T>) => Promise<void>;
     recordUpdated?: (params: ICallBackParams<T>) => Promise<void>;
     recordDeleted?: (params: ICallBackParams<T>) => Promise<void>;
@@ -293,8 +288,8 @@ export class MocodyInitializerDynamo<T extends IMocodyCoreEntityModel> {
   }
 
   private canRunCallbackHook(tableName: string) {
-    if (!this.baseConfig?.dbTablesConfig?.length) return false;
-    return this.baseConfig.dbTablesConfig.some((f) => {
+    if (!this.baseConfig?.definedTablesConfig?.length) return false;
+    return this.baseConfig.definedTablesConfig.some((f) => {
       return f.tableName === tableName && f.canRunActionCallbackHook === true;
     });
   }
