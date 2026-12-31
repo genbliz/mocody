@@ -19,7 +19,7 @@ import {
 const concurrency = throat(1);
 
 const SqliteOrmPurposeEnum = {
-  SYNC: "SYNC",
+  METADATA_FOR_SYNC: "METADATA_FOR_SYNC",
   MAIN: "MAIN",
   TEMP: "TEMP",
 } as const;
@@ -243,14 +243,6 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     if (!this.baseConfig?.definedTablesConfig?.length) return false;
     return this.baseConfig.definedTablesConfig.some((f) => {
       return f.tableName === tableName && f.canRunActionCallbackHook === true;
-    });
-  }
-
-  private canSaveDataForSyncing(tableName: string) {
-    if (!tableName) return false;
-    if (!this.baseConfig?.definedTablesConfig?.length) return false;
-    return this.baseConfig.definedTablesConfig.some((f) => {
-      return f.tableName === tableName && f.purpose === SqliteOrmPurposeEnum.MAIN;
     });
   }
 
@@ -493,6 +485,14 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     const randId = randomBytes(10).toHex();
     const nowDate = new Date().toISOString().slice(0, 19).replaceAll(":", "-");
     return [nowDate, randId].join("-");
+  }
+
+  private canSaveDataForSyncing(tableName: string) {
+    if (!tableName) return false;
+    const item = this.baseConfig?.definedTablesConfig?.find((f) => f.tableName === tableName);
+    if (!item?.tableName) return false;
+    if (item.purpose === SqliteOrmPurposeEnum.METADATA_FOR_SYNC) return false;
+    return item.tableName === tableName;
   }
 
   async sqliteorm_operateSyncing({ data, operation, tableName }: { data: T; operation: string; tableName: string }) {
