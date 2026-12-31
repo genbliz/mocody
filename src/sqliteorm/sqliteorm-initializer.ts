@@ -18,11 +18,10 @@ import {
 
 const concurrency = throat(1);
 
-// type ITableName = "documents" | "documents_sync_changes" | (string & {});
-
 const SqliteOrmPurposeEnum = {
-  SYNC_PUSH: "SYNC_PUSH",
-  SAVE_PULL: "SAVE_PULL",
+  SYNC: "SYNC",
+  MAIN: "MAIN",
+  TEMP: "TEMP",
 } as const;
 
 type SqliteOrmPurposeEnum = (typeof SqliteOrmPurposeEnum)[keyof typeof SqliteOrmPurposeEnum];
@@ -57,8 +56,7 @@ interface IOptionsBase {
   definedTablesConfig: {
     tableName: string;
     canRunActionCallbackHook: boolean;
-    isSyncTable: boolean;
-    purpose?: SqliteOrmPurposeEnum;
+    purpose: SqliteOrmPurposeEnum;
   }[];
   indexes?: { indexName: string; fields: string[] }[];
   excludeFeatureEntityFromSync?: string[];
@@ -248,10 +246,11 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
     });
   }
 
-  private isSyncTable(tableName: string) {
+  private canSaveDataForSyncing(tableName: string) {
+    if (!tableName) return false;
     if (!this.baseConfig?.definedTablesConfig?.length) return false;
     return this.baseConfig.definedTablesConfig.some((f) => {
-      return f.tableName === tableName && f.isSyncTable === true;
+      return f.tableName === tableName && f.purpose === SqliteOrmPurposeEnum.MAIN;
     });
   }
 
@@ -499,7 +498,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   async sqliteorm_operateSyncing({ data, operation, tableName }: { data: T; operation: string; tableName: string }) {
     if (!data?.id) return;
     if (!data?.featureEntity) return;
-    if (!this.isSyncTable(tableName)) return;
+    if (!this.canSaveDataForSyncing(tableName)) return;
 
     if (this.baseConfig.excludeFeatureEntityFromSync?.length) {
       if (this.baseConfig.excludeFeatureEntityFromSync.includes(data.featureEntity)) return;

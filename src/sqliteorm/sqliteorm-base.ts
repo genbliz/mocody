@@ -97,9 +97,7 @@ export class SqliteOrm<T extends IMocodyCoreEntityModel> {
 
       this.isDeleteExpiredRecordsRunning[tableName] = false;
 
-      return {
-        deletedCount: changesData.changes,
-      };
+      return { deletedCount: changesData.changes };
     } catch (error) {
       this.isDeleteExpiredRecordsRunning[tableName] = false;
       LoggingService.error(error);
