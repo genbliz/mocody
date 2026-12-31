@@ -35,6 +35,7 @@ export interface ICloudDataPushRequest {
     item: any;
     operation: (typeof SqliteOrmSyncOperationEnum)[keyof typeof SqliteOrmSyncOperationEnum];
     requestId: string;
+    tableName: string;
   }[];
 }
 

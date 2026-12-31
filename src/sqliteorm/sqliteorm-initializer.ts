@@ -498,6 +498,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
   async sqliteorm_operateSyncing({ data, operation, tableName }: { data: T; operation: string; tableName: string }) {
     if (!data?.id) return;
     if (!data?.featureEntity) return;
+    if (!tableName) return;
     if (!this.canSaveDataForSyncing(tableName)) return;
 
     if (this.baseConfig.excludeFeatureEntityFromSync?.length) {
@@ -520,6 +521,7 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_status]: SqliteOrmSyncStatusEnum.PENDING,
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_operation]: operation,
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_item_data]: data,
+      [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_source_table_name]: tableName,
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_fail_count]: 0,
       [SqliteOrmAdditionalSyncColumnStatic.tbl__sync_created_at]: new Date().toISOString(),
     };
@@ -630,14 +632,16 @@ export class MocodyInitializerSqliteOrm<T extends IMocodyCoreEntityModel> {
         readyToSyncLists.forEach((data) => {
           const item: T = data[SqliteOrmAdditionalSyncColumnStatic.tbl__sync_item_data];
           const operation = data[SqliteOrmAdditionalSyncColumnStatic.tbl__sync_operation];
+          const tableName = data[SqliteOrmAdditionalSyncColumnStatic.tbl__sync_source_table_name];
 
-          if (item?.id) {
+          if (item?.id && tableName) {
             const requestId = UtilService.getUUID();
             delete item[SqliteOrmCoreColumnStatic._compositeId];
             dataToPush.changes.push({
               item,
               operation,
               requestId,
+              tableName,
             });
             bodyData01.set(requestId, data);
           }
